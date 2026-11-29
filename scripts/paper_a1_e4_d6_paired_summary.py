@@ -8,7 +8,7 @@ def main():
     p.add_argument("--input-dir",type=Path,required=True)
     p.add_argument("--output-dir",type=Path,required=True)
     a=p.parse_args()
-    files=sorted(a.input_dir.rglob("metrics.csv"))
+    files=sorted((f for f in a.input_dir.rglob("metrics.csv") if f.parent.name=="d5"))
     if len(files)!=8: raise ValueError("Expected eight D5 metrics files")
     d=pd.concat([pd.read_csv(f) for f in files],ignore_index=True)
     keys=["year","month","ba"]
