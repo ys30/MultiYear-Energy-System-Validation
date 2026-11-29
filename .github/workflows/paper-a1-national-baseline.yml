@@ -26,6 +26,7 @@ on:
       - "scripts/paper_a1_e2_official_rows.py"
       - "scripts/paper_a1_e2_official_compare.py"
       - "scripts/paper_a1_unmatched_status.py"
+      - "scripts/paper_a1_e3_existing_cohort.py"
       - "scripts/paper_a1_existing_status_codes.py"
       - "scripts/paper_a1_e3_scope_sensitivity.py"
       - "scripts/paper_a1_e3_op_stock_accounting.py"
@@ -109,6 +110,8 @@ jobs:
         run: python scripts/paper_a1_e2_official_compare.py --output-dir results/paper_a1
       - name: Compute national unmatched capacity by operational status
         run: python scripts/paper_a1_unmatched_status.py --output-dir results/paper_a1
+      - name: Extract and validate E3 monthly evidence priority cohort
+        run: python scripts/paper_a1_e3_existing_cohort.py --output-dir results/paper_a1
       - name: Disaggregate existing unmatched records by detailed status code
         run: python scripts/paper_a1_existing_status_codes.py --output-dir results/paper_a1
       - name: Compute E3 status scope sensitivity
