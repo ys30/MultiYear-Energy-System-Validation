@@ -2,6 +2,7 @@ name: Paper A1 D5 frozen temporal validation
 on:
   push:
     paths:
+      - "scripts/paper_a1_e4_d7_capacity_audit.py"
       - "scripts/paper_a1_e4_d7_residual_sensitivity.py"
       - "scripts/paper_a1_e4_d6_paired_summary.py"
       - ".github/workflows/paper-a1-d5-validation.yml"
@@ -145,4 +146,10 @@ jobs:
         with:
           name: d7-covered-fleet-residual
           path: results/d7/
+          if-no-files-found: error
+      - run: python scripts/paper_a1_e4_d7_capacity_audit.py --input-dir inputs/demand --output-dir results/d7_capacity
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d7-provisional-capacity-audit
+          path: results/d7_capacity/
           if-no-files-found: error
