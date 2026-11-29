@@ -41,7 +41,7 @@ def main():
         for name,(wind,solar,factor) in configs.items():
             r=h.raw_value-h[wind]-factor*h[solar]
             ramp=r.diff().where(h.time.diff().eq(pd.Timedelta(hours=1)))
-            rows.append(dict(year=year,month=month,ba=ba,scenario=name,n=len(h),missing=168-len(h),peak_time=str(h.loc[r.idxmax(),"time"]),base_peak_time=str(h.loc[base.idxmax(),"time"]),residual_peak_mw=r.max(),peak_delta_mw=r.max()-base.max(),residual_energy_mwh=r.sum(),energy_delta_mwh=(r-base).sum(),max_up_ramp_mw=ramp.max(),admitted=False))
+            rows.append(dict(year=year,month=month,ba=ba,scenario=name,n=len(h),missing=168-len(h),peak_time=str(h.loc[r.idxmax(),"time"]),base_peak_time=str(h.loc[base.idxmax(),"time"]),residual_peak_mw=r.max(),peak_delta_mw=r.max()-base.max(),observed_peak_mw=h.raw_value.max(),peak_delta_pct_demand=100*(r.max()-base.max())/h.raw_value.max(),residual_energy_mwh=r.sum(),energy_delta_mwh=(r-base).sum(),max_up_ramp_mw=ramp.max(),admitted=False))
     out=pd.DataFrame(rows)
     if len(out)!=336: raise ValueError("Incomplete scenario cohort")
     a.output_dir.mkdir(parents=True,exist_ok=True)
@@ -56,5 +56,14 @@ def main():
         summary.to_csv(a.output_dir/f"summary_{axis}.csv",index=False)
         print(axis,summary.to_json(orient="records"))
     print("interaction",wide[["interaction20","interaction25"]].describe().to_json())
+    sensitivity=[]
+    for excluded in ["none"]+sorted(out.ba.unique()):
+        g=out if excluded=="none" else out[out.ba!=excluded]
+        s=g.groupby("scenario").agg(records=("n","size"),mean_peak_delta=("peak_delta_mw","mean"),mean_normalized_delta=("peak_delta_pct_demand","mean")).reset_index()
+        s["excluded"]=excluded
+        sensitivity.append(s)
+    s=pd.concat(sensitivity,ignore_index=True)
+    s.to_csv(a.output_dir/"normalized_exclusion.csv",index=False)
+    print("normalized",s.to_json(orient="records"))
     print(out.groupby("scenario").agg(records=("n","size"),mean_peak_delta=("peak_delta_mw","mean")).to_json())
 if __name__=="__main__": main()
