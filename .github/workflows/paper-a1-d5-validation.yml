@@ -1,5 +1,8 @@
 name: Paper A1 D5 frozen temporal validation
 on:
+  push:
+    paths:
+      - ".github/workflows/paper-a1-d5-validation.yml"
   pull_request:
     paths:
       - "scripts/paper_a1_e4_d5_score.py"
@@ -17,27 +20,35 @@ jobs:
         include:
           - year: 2024
             month: 2
+            artifact_month: '02'
             run: 45872037214
           - year: 2024
             month: 5
+            artifact_month: '5'
             run: 45877926960
           - year: 2024
             month: 8
+            artifact_month: '8'
             run: 45891450354
           - year: 2024
             month: 11
+            artifact_month: '11'
             run: 45895515819
           - year: 2025
             month: 2
+            artifact_month: '02'
             run: 45872037214
           - year: 2025
             month: 5
+            artifact_month: '5'
             run: 45877926960
           - year: 2025
             month: 8
+            artifact_month: '8'
             run: 45891450354
           - year: 2025
             month: 11
+            artifact_month: '11'
             run: 45895515819
     steps:
       - uses: actions/checkout@v4
@@ -73,7 +84,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ matrix.run }}
-          name: monthly-weather-${{ matrix.year }}-${{ matrix.month }}
+          name: monthly-weather-${{ matrix.year }}-${{ matrix.artifact_month }}
           path: inputs/fullweather
       - name: Select frozen window
         run: |
