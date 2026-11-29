@@ -37,4 +37,21 @@ def main():
         if label=="overall": print(s.to_json(orient="records"))
     d[(d.model=="PV0") & (d.missing>0)].to_csv(a.output_dir/"missing_support.csv",index=False)
 
+    # Separate cluster resampling axes; exploratory, not joint inference.
+    import random
+    rng=random.Random(20261128)
+    sensitivity=[]
+    intervals=[]
+    for model,g in z.groupby("model"):
+        g=g.assign(window=g.year.astype(str)+"-"+g.month.astype(str))
+        sensitivity.append(dict(model=model,axis="complete_case",excluded="incomplete",mean_delta=g.loc[g.missing==0,"delta_nrmse"].mean()))
+        for axis in ("ba","window"):
+            means=g.groupby(axis).delta_nrmse.mean().tolist()
+            for key in sorted(g[axis].unique()):
+                sensitivity.append(dict(model=model,axis=axis,excluded=key,mean_delta=g.loc[g[axis]!=key,"delta_nrmse"].mean()))
+            draws=sorted(sum(rng.choices(means,k=len(means)))/len(means) for _ in range(10000))
+            intervals.append(dict(model=model,axis=axis,clusters=len(means),replicates=10000,seed=20261128,lower=draws[249],upper=draws[9749]))
+    pd.DataFrame(sensitivity).to_csv(a.output_dir/"exclusion_sensitivity.csv",index=False)
+    pd.DataFrame(intervals).to_csv(a.output_dir/"cluster_bootstrap.csv",index=False)
+
 if __name__=="__main__": main()
