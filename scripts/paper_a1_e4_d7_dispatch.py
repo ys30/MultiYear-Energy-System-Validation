@@ -10,7 +10,7 @@ def main():
     p.add_argument("--profiles",type=Path,required=True)
     p.add_argument("--capacity",type=Path,required=True)
     p.add_argument("--output-dir",type=Path,required=True)
-    p.add_argument("--bas",nargs="+",default=["ERCO","CISO","PNM"])
+    p.add_argument("--bas",nargs="+",default=["ERCO","CISO","PNM","AZPS","IPCO","PACW","PSCO"])
     a=p.parse_args()
     d=pd.read_csv(a.profiles)
     c=pd.read_csv(a.capacity)
@@ -46,5 +46,15 @@ def main():
     if len(out)!=len(a.bas)*8*6: raise ValueError("Incomplete LP cohort")
     a.output_dir.mkdir(parents=True,exist_ok=True)
     out.to_csv(a.output_dir/"dispatch_sensitivity.csv",index=False)
+    metrics=["thermal_mwh","boundary_slack_mwh","curtailment_mwh","objective"]
+    base=out[out.scenario=="control"].drop(columns="scenario")
+    paired=out.merge(base,on=["year","month","ba"],suffixes=("","_base"),validate="many_to_one")
+    if len(paired)!=len(out) or not paired.hours.eq(paired.hours_base).all(): raise ValueError("Unpaired dispatch support")
+    for m in metrics: paired[m+"_delta"]=paired[m]-paired[m+"_base"]
+    paired.to_csv(a.output_dir/"paired_dispatch.csv",index=False)
+    for axis in ("ba","year","month"):
+        s=paired.groupby([axis,"scenario"])[[m+"_delta" for m in metrics]].mean().reset_index()
+        s.to_csv(a.output_dir/f"dispatch_{axis}.csv",index=False)
+        print(axis,s.to_json(orient="records"))
     print(out.groupby("scenario")[["thermal_mwh","boundary_slack_mwh","curtailment_mwh","objective"]].mean().to_json())
 if __name__=="__main__": main()
