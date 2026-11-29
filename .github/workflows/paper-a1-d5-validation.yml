@@ -112,3 +112,35 @@ jobs:
           path: |
             results/d5/
             results/same_fleet/
+  downstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46214884211
+          pattern: d5-*
+          path: inputs/d5
+      - run: python scripts/paper_a1_e4_d6_paired_summary.py --input-dir inputs/d5 --output-dir results/d6
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d6-pinned-summary
+          path: results/d6/
+          if-no-files-found: error
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46208957269
+          name: paper-a1-national-exact-key-baseline
+          path: inputs/demand
+      - run: python scripts/paper_a1_e4_d7_residual_sensitivity.py --d5-dir inputs/d5 --demand-dir inputs/demand --output-dir results/d7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d7-covered-fleet-residual
+          path: results/d7/
+          if-no-files-found: error
