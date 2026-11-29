@@ -34,18 +34,23 @@ def main():
     if not np.isfinite(q[cols]).all().all() or q[cols].lt(0).any().any(): raise ValueError("Invalid modeled generation")
     configs={"control":("proxy_mw_wind","proxy_mw_solar",1),"wind":("modeled_mw_wind","proxy_mw_solar",1),"solar20":("proxy_mw_wind","modeled_mw_solar",.8),"solar25":("proxy_mw_wind","modeled_mw_solar",.75),"combined20":("modeled_mw_wind","modeled_mw_solar",.8),"combined25":("modeled_mw_wind","modeled_mw_solar",.75)}
     rows=[]
+    hourly=[]
     for (year,month,ba),g in q.groupby(keys[:3]):
         h=g[g.eligible].sort_values("time")
         if h.empty: raise ValueError("No observed common support")
         base=h.raw_value-h.proxy_mw_wind-h.proxy_mw_solar
         for name,(wind,solar,factor) in configs.items():
             r=h.raw_value-h[wind]-factor*h[solar]
+            hourly.append(pd.DataFrame(dict(year=year,month=month,ba=ba,time=h.time,scenario=name,demand_mw=h.raw_value,wind_mw=h[wind],solar_mw=factor*h[solar],residual_mw=r)))
             ramp=r.diff().where(h.time.diff().eq(pd.Timedelta(hours=1)))
             rows.append(dict(year=year,month=month,ba=ba,scenario=name,n=len(h),missing=168-len(h),peak_time=str(h.loc[r.idxmax(),"time"]),base_peak_time=str(h.loc[base.idxmax(),"time"]),residual_peak_mw=r.max(),peak_delta_mw=r.max()-base.max(),observed_peak_mw=h.raw_value.max(),peak_delta_pct_demand=100*(r.max()-base.max())/h.raw_value.max(),residual_energy_mwh=r.sum(),energy_delta_mwh=(r-base).sum(),max_up_ramp_mw=ramp.max(),admitted=False))
     out=pd.DataFrame(rows)
     if len(out)!=336: raise ValueError("Incomplete scenario cohort")
     a.output_dir.mkdir(parents=True,exist_ok=True)
     out.to_csv(a.output_dir/"residual_sensitivity.csv",index=False)
+    profiles=pd.concat(hourly,ignore_index=True)
+    if profiles.duplicated(keys+["scenario"]).any() or len(profiles)!=out.n.sum(): raise ValueError("Invalid hourly scenario support")
+    profiles.to_csv(a.output_dir/"dispatch_profiles.csv",index=False)
     q[keys+["eligible","qc_flag"]].to_csv(a.output_dir/"common_support.csv",index=False)
     wide=out.pivot(index=["year","month","ba"],columns="scenario",values="peak_delta_mw")
     for factor in (20,25):
