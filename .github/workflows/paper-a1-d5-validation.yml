@@ -2,6 +2,7 @@ name: Paper A1 D5 frozen temporal validation
 on:
   push:
     paths:
+      - "scripts/paper_a1_e4_d7_dispatch.py"
       - "scripts/paper_a1_e4_d7_capacity_audit.py"
       - "scripts/paper_a1_e4_d7_residual_sensitivity.py"
       - "scripts/paper_a1_e4_d6_paired_summary.py"
@@ -152,4 +153,11 @@ jobs:
         with:
           name: d7-provisional-capacity-audit
           path: results/d7_capacity/
+          if-no-files-found: error
+      - run: pip install pypsa==0.35.2 highspy
+      - run: python scripts/paper_a1_e4_d7_dispatch.py --profiles results/d7/dispatch_profiles.csv --capacity results/d7_capacity/capacity_class_summary.csv --output-dir results/d7_dispatch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d7-isolated-dispatch-pilot
+          path: results/d7_dispatch/
           if-no-files-found: error
