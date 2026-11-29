@@ -41,11 +41,20 @@ def main():
         for name,(wind,solar,factor) in configs.items():
             r=h.raw_value-h[wind]-factor*h[solar]
             ramp=r.diff().where(h.time.diff().eq(pd.Timedelta(hours=1)))
-            rows.append(dict(year=year,month=month,ba=ba,scenario=name,n=len(h),missing=168-len(h),residual_peak_mw=r.max(),peak_delta_mw=r.max()-base.max(),residual_energy_mwh=r.sum(),energy_delta_mwh=(r-base).sum(),max_up_ramp_mw=ramp.max(),admitted=False))
+            rows.append(dict(year=year,month=month,ba=ba,scenario=name,n=len(h),missing=168-len(h),peak_time=str(h.loc[r.idxmax(),"time"]),base_peak_time=str(h.loc[base.idxmax(),"time"]),residual_peak_mw=r.max(),peak_delta_mw=r.max()-base.max(),residual_energy_mwh=r.sum(),energy_delta_mwh=(r-base).sum(),max_up_ramp_mw=ramp.max(),admitted=False))
     out=pd.DataFrame(rows)
     if len(out)!=336: raise ValueError("Incomplete scenario cohort")
     a.output_dir.mkdir(parents=True,exist_ok=True)
     out.to_csv(a.output_dir/"residual_sensitivity.csv",index=False)
     q[keys+["eligible","qc_flag"]].to_csv(a.output_dir/"common_support.csv",index=False)
+    wide=out.pivot(index=["year","month","ba"],columns="scenario",values="peak_delta_mw")
+    for factor in (20,25):
+        wide[f"interaction{factor}"]=wide[f"combined{factor}"]-wide.wind-wide[f"solar{factor}"]
+    wide.to_csv(a.output_dir/"peak_interactions.csv")
+    for axis in ("ba","year","month"):
+        summary=out.groupby([axis,"scenario"]).agg(records=("n","size"),hours=("n","sum"),mean_peak_delta=("peak_delta_mw","mean"),mean_energy_delta=("energy_delta_mwh","mean"),mean_up_ramp=("max_up_ramp_mw","mean")).reset_index()
+        summary.to_csv(a.output_dir/f"summary_{axis}.csv",index=False)
+        print(axis,summary.to_json(orient="records"))
+    print("interaction",wide[["interaction20","interaction25"]].describe().to_json())
     print(out.groupby("scenario").agg(records=("n","size"),mean_peak_delta=("peak_delta_mw","mean")).to_json())
 if __name__=="__main__": main()
