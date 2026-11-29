@@ -161,3 +161,33 @@ jobs:
           name: d7-isolated-dispatch-pilot
           path: results/d7_dispatch/
           if-no-files-found: error
+  availability:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        availability: [0.70, 0.85, 1.00]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3 pypsa==0.35.2 highspy
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46305296879
+          name: d7-covered-fleet-residual
+          path: inputs/profiles
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46305296879
+          name: d7-provisional-capacity-audit
+          path: inputs/capacity
+      - run: python scripts/paper_a1_e4_d7_dispatch.py --profiles inputs/profiles/dispatch_profiles.csv --capacity inputs/capacity/capacity_class_summary.csv --availability ${{ matrix.availability }} --output-dir results/availability
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d7-availability-${{ matrix.availability }}
+          path: results/availability/
+          if-no-files-found: error
