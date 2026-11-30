@@ -286,3 +286,11 @@ jobs:
           name: d8-signed-boundary
           path: results/d8_signed/
           if-no-files-found: error
+      - run: python scripts/paper_a1_d8_ng_closure.py --boundary results/d8_signed/signed_boundary_hourly.csv --output-dir results/d8_closure
+        env:
+          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-ng-closure
+          path: results/d8_closure/
+          if-no-files-found: error
