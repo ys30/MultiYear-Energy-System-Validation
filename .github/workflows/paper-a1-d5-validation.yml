@@ -248,3 +248,23 @@ jobs:
           name: d7-matched-storage-summary
           path: results/storage_summary/
           if-no-files-found: error
+  d8_boundary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46208957269
+          name: paper-a1-national-exact-key-baseline
+          path: inputs/stock
+      - run: python scripts/paper_a1_d8_boundary_inventory.py --input-dir inputs/stock --output-dir results/d8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-boundary-inventory
+          path: results/d8/
+          if-no-files-found: error
