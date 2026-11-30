@@ -280,3 +280,9 @@ jobs:
           name: d8-observed-coverage
           path: results/d8_observed/
           if-no-files-found: error
+      - run: python scripts/paper_a1_d8_signed_boundary.py --observed-dir inputs/observed --demand-dir inputs/stock --output-dir results/d8_signed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-signed-boundary
+          path: results/d8_signed/
+          if-no-files-found: error
