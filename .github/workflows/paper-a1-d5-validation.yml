@@ -337,3 +337,32 @@ jobs:
           name: d8-fuel-pilot
           path: results/fuel/
           if-no-files-found: error
+  d8_stock_fuel_audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46208957269
+          name: paper-a1-national-exact-key-baseline
+          path: inputs/stock
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46562452034
+          name: d8-fuel-pilot
+          path: inputs/fuel
+      - run: python scripts/paper_a1_d8_fuel_missingness.py --fuel-dir inputs/fuel --output-dir results/fuel_missingness
+      - run: python scripts/paper_a1_d8_stock_fuel.py --stock-dir inputs/stock --fuel-dir inputs/fuel --output-dir results/stock_fuel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-stock-fuel-audit
+          path: |
+            results/fuel_missingness/
+            results/stock_fuel/
+          if-no-files-found: error
