@@ -37,5 +37,13 @@ def main():
     d.to_csv(a.output_dir/"annual_target_screen.csv",index=False)
     q.to_csv(a.output_dir/"paired_target_screen.csv",index=False)
     t.to_csv(a.output_dir/"training_only_diagnostics.csv",index=False)
+    sensitivity=[]
+    for threshold in [.90,.95,.98,.99]:
+        z=d.copy()
+        z["eligible"]=z.coverage.ge(threshold)&z.stock_mw.gt(0)&z.hours.eq(z.valid)
+        u=z.pivot(index=["ba","fueltype"],columns="year",values="eligible").reindex(columns=[2024,2025])
+        for (ba,fuel),v in u.iterrows():
+            sensitivity.append(dict(threshold=threshold,ba=ba,fueltype=fuel,train_eligible=bool(v[2024]==True),test_eligible=bool(v[2025]==True),paired_eligible=bool(v[2024]==True and v[2025]==True),admitted=False))
+    pd.DataFrame(sensitivity).to_csv(a.output_dir/"coverage_threshold_sensitivity.csv",index=False)
     print(q.to_json(orient="records"))
 if __name__=="__main__": main()
