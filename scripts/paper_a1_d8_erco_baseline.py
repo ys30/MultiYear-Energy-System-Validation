@@ -11,11 +11,24 @@ COST={"COL":35,"NG":50,"NUC":10,"SUN":0,"WAT":5,"WND":0}
 def main():
     p=argparse.ArgumentParser()
     for name in ["fuel","gate","closure","output"]: p.add_argument("--"+name+"-dir",type=Path,required=True)
+    p.add_argument("--selected-dir",type=Path)
     a=p.parse_args()
     def read(root,name):
         f=list(root.rglob(name))
         if len(f)!=1: raise ValueError("Expected unique "+name)
         return pd.read_csv(f[0])
+    caps=dict(COL=.85,NG=.85,NUC=.85)
+    costs=COST.copy()
+    candidate="B0"
+    if a.selected_dir:
+        selected=read(a.selected_dir,"selected_candidate.csv")
+        if len(selected)!=1: raise ValueError("Expected one frozen candidate")
+        r=selected.iloc[0]
+        if not bool(r.eligible): raise ValueError("Ineligible candidate")
+        candidate=str(r.candidate)
+        caps=dict(COL=float(r.coal_cap),NG=float(r.gas_cap),NUC=float(r.nuclear_cap))
+        costs.update(COL=float(r.coal_cost),NG=float(r.gas_cost))
+        if not all(0<v<=1 for v in caps.values()): raise ValueError("Invalid caps")
     q=read(a.gate_dir,"paired_target_screen.csv").query("ba=='ERCO'").set_index("fueltype").loc[FUELS]
     if not q.paired_strict_candidate.astype(str).str.lower().eq("true").all(): raise ValueError("Candidate gate failed")
     f=read(a.fuel_dir,"fuel_source.csv");f=f[(f.respondent=="ERCO")&f.fueltype.isin(FUELS)].copy()
@@ -43,8 +56,8 @@ def main():
             n=pypsa.Network();n.set_snapshots(snap);n.add("Bus","ERCO")
             n.add("Load","net_demand",bus="ERCO",p_set=pd.Series(target.loc[ix].values,index=snap))
             for k in FUELS:
-                upper=pd.Series(profiles.loc[ix,k].values,index=snap) if k in ["SUN","WND","WAT"] else .85
-                n.add("Generator",k,bus="ERCO",p_nom=float(stock[k]),p_max_pu=upper,marginal_cost=COST[k])
+                upper=pd.Series(profiles.loc[ix,k].values,index=snap) if k in ["SUN","WND","WAT"] else caps[k]
+                n.add("Generator",k,bus="ERCO",p_nom=float(stock[k]),p_max_pu=upper,marginal_cost=costs[k])
             bound=float(target.loc[ix].abs().max()+stock.sum())
             n.add("Generator","boundary_supply",bus="ERCO",p_nom=bound,marginal_cost=10000)
             n.add("Generator","boundary_sink",bus="ERCO",p_nom=bound,sign=-1,marginal_cost=10000)
@@ -53,11 +66,11 @@ def main():
             pred=n.generators_t.p.set_axis(ix)
             balance=pred[FUELS].sum(axis=1)+pred.boundary_supply-pred.boundary_sink-target.loc[ix]
             if balance.abs().max()>1e-3: raise ValueError("Balance failed")
-            h=pred.copy();h["target_mw"]=target.loc[ix];h["year"]=year;h["month"]=month;h["admitted"]=False
+            h=pred.copy();h["target_mw"]=target.loc[ix];h["year"]=year;h["month"]=month;h["admitted"]=False;h["candidate"]=candidate
             for k in FUELS:
                 actual=obs[k].reindex(ix);valid=np.isfinite(actual)
                 e=pred.loc[valid,k]-actual[valid]
-                rows.append(dict(year=year,month=month,fuel=k,hours=int(valid.sum()),mae_mw=e.abs().mean(),rmse_mw=np.sqrt((e**2).mean()),bias_mw=e.mean(),pred_mwh=pred.loc[valid,k].sum(),observed_mwh=actual[valid].sum(),admitted=False))
+                rows.append(dict(candidate=candidate,year=year,month=month,fuel=k,hours=int(valid.sum()),mae_mw=e.abs().mean(),rmse_mw=np.sqrt((e**2).mean()),bias_mw=e.mean(),pred_mwh=pred.loc[valid,k].sum(),observed_mwh=actual[valid].sum(),admitted=False))
                 h["observed_"+k]=actual
             hourly.append(h)
     a.output_dir.mkdir(parents=True,exist_ok=True)
