@@ -366,3 +366,23 @@ jobs:
             results/fuel_missingness/
             results/stock_fuel/
           if-no-files-found: error
+  d8_calibration_gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46698111986
+          name: d8-stock-fuel-audit
+          path: inputs/audit
+      - run: python scripts/paper_a1_d8_calibration_gate.py --input-dir inputs/audit --output-dir results/gate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-calibration-gate
+          path: results/gate/
+          if-no-files-found: error
