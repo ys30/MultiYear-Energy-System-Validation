@@ -22,15 +22,18 @@ def main():
     d["expected"]=d.year.map({2024:8784,2025:8760})
     d["coverage"]=d.valid/d.expected
     d["target_eligible"]=d.coverage.ge(a.min_coverage)&d.stock_mw.gt(0)&d.hours.eq(d.valid)
+    d["capacity_consistent"]=d.stock_mw.gt(0)&d.above_stock_hours.eq(0)
+    d["strict_candidate"]=d.target_eligible&d.capacity_consistent
     d["admitted"]=False
-    fields=["ba","fueltype","coverage","target_eligible","stock_mw","above_stock_hours"]
+    fields=["ba","fueltype","coverage","target_eligible","stock_mw","above_stock_hours","strict_candidate"]
     train=d[d.year.eq(2024)][fields]
     test=d[d.year.eq(2025)][fields]
     q=train.merge(test,on=["ba","fueltype"],how="outer",suffixes=("_train","_test"),validate="one_to_one")
     q["paired_target_eligible"]=q.target_eligible_train.eq(True)&q.target_eligible_test.eq(True)
+    q["paired_strict_candidate"]=q.strict_candidate_train.eq(True)&q.strict_candidate_test.eq(True)
     q["admitted"]=False
     # Only 2024 diagnostics may inform parameter selection; 2025 is target screening only.
-    t=d[d.year.eq(2024)&d.target_eligible][["ba","fueltype","stock_mw","p95_ratio","observed_mean_stock_ratio"]].copy()
+    t=d[d.year.eq(2024)&d.strict_candidate][["ba","fueltype","stock_mw","p95_ratio","observed_mean_stock_ratio"]].copy()
     t["parameter_status"]="diagnostic_not_availability"
     t["admitted"]=False
     a.output_dir.mkdir(parents=True,exist_ok=True)
