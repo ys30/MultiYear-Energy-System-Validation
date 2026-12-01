@@ -314,3 +314,26 @@ jobs:
           name: d8-closure-diagnostics
           path: results/diagnostics/
           if-no-files-found: error
+  d8_fuel_pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46513371010
+          name: d8-ng-closure
+          path: inputs/closure
+      - run: python scripts/paper_a1_d8_fuel_pilot.py --closure-dir inputs/closure --output-dir results/fuel
+        env:
+          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-fuel-pilot
+          path: results/fuel/
+          if-no-files-found: error
