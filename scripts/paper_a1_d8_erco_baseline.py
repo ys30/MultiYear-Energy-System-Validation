@@ -17,18 +17,26 @@ def main():
         f=list(root.rglob(name))
         if len(f)!=1: raise ValueError("Expected unique "+name)
         return pd.read_csv(f[0])
-    caps=dict(COL=.85,NG=.85,NUC=.85)
-    costs=COST.copy()
-    candidate="B0"
+    selected=None
+    seasons={12:"DJF",1:"DJF",2:"DJF",3:"MAM",4:"MAM",5:"MAM",6:"JJA",7:"JJA",8:"JJA",9:"SON",10:"SON",11:"SON"}
     if a.selected_dir:
         selected=read(a.selected_dir,"selected_candidate.csv")
-        if len(selected)!=1: raise ValueError("Expected one frozen candidate")
-        r=selected.iloc[0]
-        if not bool(r.eligible): raise ValueError("Ineligible candidate")
-        candidate=str(r.candidate)
-        caps=dict(COL=float(r.coal_cap),NG=float(r.gas_cap),NUC=float(r.nuclear_cap))
-        costs.update(COL=float(r.coal_cost),NG=float(r.gas_cost))
-        if not all(0<v<=1 for v in caps.values()): raise ValueError("Invalid caps")
+        if not selected.eligible.astype(str).str.lower().eq("true").all(): raise ValueError("Ineligible candidate")
+        if "season" in selected:
+            if len(selected)!=4 or set(selected.season)!=set(seasons.values()): raise ValueError("Invalid seasonal selection")
+            selected=selected.set_index("season")
+        elif len(selected)!=1: raise ValueError("Expected one annual candidate")
+    def parameters(month):
+        caps=dict(COL=.85,NG=.85,NUC=.85)
+        costs=COST.copy()
+        candidate="B0"
+        if selected is not None:
+            r=selected.loc[seasons[month]] if selected.index.name=="season" else selected.iloc[0]
+            candidate=str(r.candidate)
+            caps=dict(COL=float(r.coal_cap),NG=float(r.gas_cap),NUC=float(r.nuclear_cap))
+            costs.update(COL=float(r.coal_cost),NG=float(r.gas_cost))
+            if not all(0<v<=1 for v in caps.values()): raise ValueError("Invalid caps")
+        return caps,costs,candidate
     q=read(a.gate_dir,"paired_target_screen.csv").query("ba=='ERCO'").set_index("fueltype").loc[FUELS]
     if not q.paired_strict_candidate.astype(str).str.lower().eq("true").all(): raise ValueError("Candidate gate failed")
     f=read(a.fuel_dir,"fuel_source.csv");f=f[(f.respondent=="ERCO")&f.fueltype.isin(FUELS)].copy()
@@ -51,6 +59,7 @@ def main():
         profiles=climatology.reindex(pd.MultiIndex.from_arrays([g.index.month,g.index.hour])).set_axis(g.index)
         if profiles.isna().any().any(): raise ValueError("Missing training climatology")
         for month in range(1,13):
+            caps,costs,candidate=parameters(month)
             ix=g.index[g.index.month==month];snap=ix.tz_localize(None)
             if not len(ix): raise ValueError("Empty month")
             n=pypsa.Network();n.set_snapshots(snap);n.add("Bus","ERCO")
