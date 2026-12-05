@@ -1,0 +1,36 @@
+name: Paper A1 D13 fuel intake
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/pudl-coverage-diagnostics-20261116
+    paths:
+      - '.github/workflows/paper-a1-d13-fuel-intake.yml'
+      - 'scripts/paper_a1_d13_fuel_intake.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46513371010
+          name: d8-ng-closure
+          path: inputs/closure
+      - run: python scripts/paper_a1_d13_fuel_intake.py --closure-dir inputs/closure --output-dir results/d13
+        env:
+          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d13-fuel-intake
+          path: results/d13/
+          if-no-files-found: error
