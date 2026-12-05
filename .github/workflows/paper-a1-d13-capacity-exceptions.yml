@@ -1,0 +1,87 @@
+name: Paper A1 D13 capacity exceptions
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/pudl-coverage-diagnostics-20261116
+    paths:
+      - '.github/workflows/paper-a1-d13-capacity-exceptions.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47549689725
+          name: d13-fuel-intake
+          path: inputs/fuel
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47555088334
+          name: d13-stock-gate
+          path: inputs/gate
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46208957269
+          name: paper-a1-national-exact-key-baseline
+          path: inputs/stock
+      - run: |
+          python - <<'PY'
+          import pandas as pd
+          import numpy as np
+          from pathlib import Path
+          def read(name):
+              fs=list(Path('inputs').rglob(name))
+              assert len(fs)==1,(name,fs)
+              return pd.read_csv(fs[0])
+          f=read('fuel_source.csv').rename(columns={'respondent':'ba'})
+          f['time']=pd.to_datetime(f.period,utc=True)
+          f['year']=f.time.dt.year
+          f['value']=pd.to_numeric(f.value,errors='coerce')
+          q=read('annual_target_screen.csv')
+          keys=['ba','year','fueltype']
+          h=f.merge(q[keys+['stock_mw','above_stock_hours']],on=keys,how='left',validate='many_to_one')
+          h=h[np.isfinite(h.value)].copy()
+          h['excess_mw']=h.value-h.stock_mw
+          e=h[h.stock_mw.gt(0)&h.excess_mw.gt(0)].copy()
+          e['excess_fraction']=e.excess_mw/e.stock_mw
+          e['admitted']=False
+          counts=e.groupby(keys).size().rename('actual').reset_index()
+          check=q[q.stock_mw.gt(0)].merge(counts,on=keys,how='left')
+          assert check.actual.fillna(0).eq(check.above_stock_hours).all()
+          s=e.groupby(keys).agg(hours=('time','size'),max_excess_mw=('excess_mw','max'),max_excess_fraction=('excess_fraction','max'),first=('time','min'),last=('time','max')).reset_index()
+          s['admitted']=False
+          missing=h[h.stock_mw.isna()].groupby(keys).agg(hours=('value','size'),nonzero=('value',lambda v:v.ne(0).sum()),peak_mw=('value','max'),min_mw=('value','min')).reset_index()
+          missing['admitted']=False
+          target=e[(e.ba=='CISO')&(e.fueltype=='WAT')]
+          assert len(target)==1
+          t=target.time.iloc[0]
+          neighbors=h[(h.ba=='CISO')&(h.fueltype=='WAT')&h.time.between(t-pd.Timedelta(hours=24),t+pd.Timedelta(hours=24))]
+          stock=read('e4_op_stock_by_ba_technology.csv')
+          stock=stock[(stock.year_a==2024)&(stock.year_b==2025)&stock.ba.isin(h.ba.unique())]
+          Path('results').mkdir(exist_ok=True)
+          e.to_csv('results/exceedance_hours.csv',index=False)
+          s.to_csv('results/exceedance_summary.csv',index=False)
+          missing.to_csv('results/missing_stock_observations.csv',index=False)
+          neighbors.to_csv('results/ciso_hydro_neighbors.csv',index=False)
+          stock.to_csv('results/stock_scope.csv',index=False)
+          print(s.to_string(index=False))
+          print(missing.to_string(index=False))
+          print(target[['time','value','stock_mw','excess_mw','excess_fraction']].to_string(index=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d13-capacity-exceptions
+          path: results/
+          if-no-files-found: error
