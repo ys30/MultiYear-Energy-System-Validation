@@ -1,0 +1,90 @@
+"""ERCO six-fuel conditional dispatch baseline with explicit signed boundary slack.
+Not a validated operational model. Renewable profiles use 2024 calendar climatology.
+"""
+import argparse
+from pathlib import Path
+import numpy as np
+import pandas as pd
+import pypsa
+FUELS=["COL","NG","NUC","SUN","WAT","WND"]
+COST={"COL":35,"NG":50,"NUC":10,"SUN":0,"WAT":5,"WND":0}
+def main():
+    p=argparse.ArgumentParser()
+    for name in ["fuel","gate","closure","output"]: p.add_argument("--"+name+"-dir",type=Path,required=True)
+    p.add_argument("--selected-dir",type=Path)
+    a=p.parse_args()
+    def read(root,name):
+        f=list(root.rglob(name))
+        if len(f)!=1: raise ValueError("Expected unique "+name)
+        return pd.read_csv(f[0])
+    selected=None
+    seasons={12:"DJF",1:"DJF",2:"DJF",3:"MAM",4:"MAM",5:"MAM",6:"JJA",7:"JJA",8:"JJA",9:"SON",10:"SON",11:"SON"}
+    if a.selected_dir:
+        selected=read(a.selected_dir,"selected_candidate.csv")
+        if not selected.eligible.astype(str).str.lower().eq("true").all(): raise ValueError("Ineligible candidate")
+        if "season" in selected:
+            if len(selected)!=4 or set(selected.season)!=set(seasons.values()): raise ValueError("Invalid seasonal selection")
+            selected=selected.set_index("season")
+        elif len(selected)!=1: raise ValueError("Expected one annual candidate")
+    def parameters(month):
+        caps=dict(COL=.85,NG=.85,NUC=.85)
+        costs=COST.copy()
+        candidate="B0"
+        if selected is not None:
+            r=selected.loc[seasons[month]] if selected.index.name=="season" else selected.iloc[0]
+            candidate=str(r.candidate)
+            caps=dict(COL=float(r.coal_cap),NG=float(r.gas_cap),NUC=float(r.nuclear_cap))
+            costs.update(COL=float(r.coal_cost),NG=float(r.gas_cost))
+            if not all(0<v<=1 for v in caps.values()): raise ValueError("Invalid caps")
+        return caps,costs,candidate
+    q=read(a.gate_dir,"paired_target_screen.csv").query("ba=='ERCO'").set_index("fueltype").loc[FUELS]
+    if not q.paired_strict_candidate.astype(str).str.lower().eq("true").all(): raise ValueError("Candidate gate failed")
+    f=read(a.fuel_dir,"fuel_source.csv");f=f[(f.respondent=="ERCO")&f.fueltype.isin(FUELS)].copy()
+    f["time"]=pd.to_datetime(f.period,utc=True);f["value"]=pd.to_numeric(f.value,errors="coerce")
+    obs=f.pivot(index="time",columns="fueltype",values="value").reindex(columns=FUELS)
+    d=read(a.closure_dir,"closure_hourly.csv").query("ba=='ERCO'").copy()
+    d["time"]=pd.to_datetime(d.time,utc=True);d=d.set_index("time").sort_index()
+    # Fit only on 2024. Calendar climatology is a baseline, not a weather model.
+    train=obs[obs.index.year==2024]
+    cap=q.stock_mw_train
+    cf=train.div(cap).clip(0,1)
+    climatology=cf.groupby([cf.index.month,cf.index.hour]).mean()
+    rows=[];hourly=[]
+    for year,split in [(2024,"train"),(2025,"test")]:
+        g=d[d.index.year==year].copy()
+        g=g[g.closure_eligible.astype(str).str.lower().eq("true")]
+        g=g[np.isfinite(g.raw_value)&np.isfinite(g.TI)]
+        target=g.raw_value+g.TI
+        stock=q["stock_mw_"+split]
+        profiles=climatology.reindex(pd.MultiIndex.from_arrays([g.index.month,g.index.hour])).set_axis(g.index)
+        if profiles.isna().any().any(): raise ValueError("Missing training climatology")
+        for month in range(1,13):
+            caps,costs,candidate=parameters(month)
+            ix=g.index[g.index.month==month];snap=ix.tz_localize(None)
+            if not len(ix): raise ValueError("Empty month")
+            n=pypsa.Network();n.set_snapshots(snap);n.add("Bus","ERCO")
+            n.add("Load","net_demand",bus="ERCO",p_set=pd.Series(target.loc[ix].values,index=snap))
+            for k in FUELS:
+                upper=pd.Series(profiles.loc[ix,k].values,index=snap) if k in ["SUN","WND","WAT"] else caps[k]
+                n.add("Generator",k,bus="ERCO",p_nom=float(stock[k]),p_max_pu=upper,marginal_cost=costs[k])
+            bound=float(target.loc[ix].abs().max()+stock.sum())
+            n.add("Generator","boundary_supply",bus="ERCO",p_nom=bound,marginal_cost=10000)
+            n.add("Generator","boundary_sink",bus="ERCO",p_nom=bound,sign=-1,marginal_cost=10000)
+            status,condition=n.optimize(solver_name="highs")
+            if status!="ok" or condition!="optimal": raise RuntimeError(str((status,condition)))
+            pred=n.generators_t.p.set_axis(ix)
+            balance=pred[FUELS].sum(axis=1)+pred.boundary_supply-pred.boundary_sink-target.loc[ix]
+            if balance.abs().max()>1e-3: raise ValueError("Balance failed")
+            h=pred.copy();h["target_mw"]=target.loc[ix];h["year"]=year;h["month"]=month;h["admitted"]=False;h["candidate"]=candidate
+            for k in FUELS:
+                actual=obs[k].reindex(ix);valid=np.isfinite(actual)
+                e=pred.loc[valid,k]-actual[valid]
+                rows.append(dict(candidate=candidate,year=year,month=month,fuel=k,hours=int(valid.sum()),mae_mw=e.abs().mean(),rmse_mw=np.sqrt((e**2).mean()),bias_mw=e.mean(),pred_mwh=pred.loc[valid,k].sum(),observed_mwh=actual[valid].sum(),admitted=False))
+                h["observed_"+k]=actual
+            hourly.append(h)
+    a.output_dir.mkdir(parents=True,exist_ok=True)
+    pd.DataFrame(rows).to_csv(a.output_dir/"metrics.csv",index=False)
+    pd.concat(hourly).to_csv(a.output_dir/"hourly.csv",index_label="time")
+    climatology.to_csv(a.output_dir/"training_climatology.csv")
+    print("Completed 24 monthly LPs; no empirical admission")
+if __name__=="__main__": main()

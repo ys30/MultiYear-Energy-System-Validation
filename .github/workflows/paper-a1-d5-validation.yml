@@ -1,0 +1,732 @@
+name: Paper A1 D5 frozen temporal validation
+on:
+  push:
+    paths:
+      - "scripts/paper_a1_e4_d7_storage_paired.py"
+      - "scripts/paper_a1_e4_d7_dispatch.py"
+      - "scripts/paper_a1_e4_d7_capacity_audit.py"
+      - "scripts/paper_a1_e4_d7_residual_sensitivity.py"
+      - "scripts/paper_a1_e4_d6_paired_summary.py"
+      - ".github/workflows/paper-a1-d5-validation.yml"
+  pull_request:
+    paths:
+      - "scripts/paper_a1_e4_d5_score.py"
+      - ".github/workflows/paper-a1-d5-validation.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - year: 2024
+            month: 2
+            artifact_month: '02'
+            run: 45872037214
+          - year: 2024
+            month: 5
+            artifact_month: '5'
+            run: 45877926960
+          - year: 2024
+            month: 8
+            artifact_month: '8'
+            run: 45891450354
+          - year: 2024
+            month: 11
+            artifact_month: '11'
+            run: 45895515819
+          - year: 2025
+            month: 2
+            artifact_month: '02'
+            run: 45872037214
+          - year: 2025
+            month: 5
+            artifact_month: '5'
+            run: 45877926960
+          - year: 2025
+            month: 8
+            artifact_month: '8'
+            run: 45891450354
+          - year: 2025
+            month: 11
+            artifact_month: '11'
+            run: 45895515819
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy pvlib==0.11.2
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45927018386
+          name: representative-wind-curves
+          path: inputs/curves
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45856946706
+          name: renewable-resource-weights
+          path: inputs/weights
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45918955124
+          name: solar-parameter-coverage
+          path: inputs/solar
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45757723985
+          name: api-bulk-reconciliation
+          path: inputs/observed
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.run }}
+          name: monthly-weather-${{ matrix.year }}-${{ matrix.artifact_month }}
+          path: inputs/fullweather
+      - name: Select frozen window
+        run: |
+          mkdir -p inputs/weather
+          python - <<'PY'
+          import pandas as pd
+          from pathlib import Path
+          p=next(Path("inputs/fullweather").rglob("raw_weather.csv"))
+          w=pd.read_csv(p)
+          t=pd.to_datetime(w.time,utc=True)
+          start=pd.Timestamp(year=${{ matrix.year }},month=${{ matrix.month }},day=1,tz="UTC")
+          w.loc[(t>=start)&(t<start+pd.Timedelta(hours=168))].to_csv("inputs/weather/raw_weather.csv",index=False)
+          PY
+      - run: |
+          python scripts/paper_a1_e4_pv_pilot.py --year ${{ matrix.year }} --month ${{ matrix.month }}
+          python scripts/paper_a1_e4_wind_pilot.py --year ${{ matrix.year }} --month ${{ matrix.month }}
+          cp results/pv_pilot/{audit,hourly}.csv inputs/solar/
+          mkdir -p inputs/wind
+          cp results/wind_pilot/{audit,hourly}.csv inputs/wind/
+          python scripts/paper_a1_e4_same_fleet.py --year ${{ matrix.year }} --observed "$(find inputs/observed -name reconciled.csv -print -quit)"
+          python scripts/paper_a1_e4_d5_score.py --year ${{ matrix.year }} --month ${{ matrix.month }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d5-${{ matrix.year }}-${{ matrix.month }}
+          path: |
+            results/d5/
+            results/same_fleet/
+  downstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46214884211
+          pattern: d5-*
+          path: inputs/d5
+      - run: python scripts/paper_a1_e4_d6_paired_summary.py --input-dir inputs/d5 --output-dir results/d6
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d6-pinned-summary
+          path: results/d6/
+          if-no-files-found: error
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46208957269
+          name: paper-a1-national-exact-key-baseline
+          path: inputs/demand
+      - run: python scripts/paper_a1_e4_d7_residual_sensitivity.py --d5-dir inputs/d5 --demand-dir inputs/demand --output-dir results/d7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d7-covered-fleet-residual
+          path: results/d7/
+          if-no-files-found: error
+      - run: python scripts/paper_a1_e4_d7_capacity_audit.py --input-dir inputs/demand --output-dir results/d7_capacity
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d7-provisional-capacity-audit
+          path: results/d7_capacity/
+          if-no-files-found: error
+      - run: pip install pypsa==0.35.2 highspy
+      - run: python scripts/paper_a1_e4_d7_dispatch.py --profiles results/d7/dispatch_profiles.csv --capacity results/d7_capacity/capacity_class_summary.csv --output-dir results/d7_dispatch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d7-isolated-dispatch-pilot
+          path: results/d7_dispatch/
+          if-no-files-found: error
+  availability:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        availability: [0.70, 0.85, 1.00]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3 pypsa==0.35.2 highspy
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46305296879
+          name: d7-covered-fleet-residual
+          path: inputs/profiles
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46305296879
+          name: d7-provisional-capacity-audit
+          path: inputs/capacity
+      - run: python scripts/paper_a1_e4_d7_dispatch.py --profiles inputs/profiles/dispatch_profiles.csv --capacity inputs/capacity/capacity_class_summary.csv --availability ${{ matrix.availability }} --output-dir results/availability
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d7-availability-${{ matrix.availability }}
+          path: results/availability/
+          if-no-files-found: error
+  storage:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        hours: [2, 4, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3 pypsa==0.35.2 highspy
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46305296879
+          name: d7-covered-fleet-residual
+          path: inputs/profiles
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46305296879
+          name: d7-provisional-capacity-audit
+          path: inputs/capacity
+      - run: python scripts/paper_a1_e4_d7_dispatch.py --profiles inputs/profiles/dispatch_profiles.csv --capacity inputs/capacity/capacity_class_summary.csv --storage-hours ${{ matrix.hours }} --output-dir results/storage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d7-storage-${{ matrix.hours }}h
+          path: results/storage/
+          if-no-files-found: error
+  storage_summary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46312119779
+          pattern: d7-storage-*h
+          path: inputs/storage
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46312119779
+          name: d7-isolated-dispatch-pilot
+          path: inputs/storage/zero
+      - run: python scripts/paper_a1_e4_d7_storage_paired.py --input-dir inputs/storage --output-dir results/storage_summary
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d7-matched-storage-summary
+          path: results/storage_summary/
+          if-no-files-found: error
+  d8_boundary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46208957269
+          name: paper-a1-national-exact-key-baseline
+          path: inputs/stock
+      - run: python scripts/paper_a1_d8_boundary_inventory.py --input-dir inputs/stock --output-dir results/d8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-boundary-inventory
+          path: results/d8/
+          if-no-files-found: error
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45757723985
+          name: api-bulk-reconciliation
+          path: inputs/observed
+      - run: python scripts/paper_a1_d8_observed_coverage.py --input-dir inputs/observed --output-dir results/d8_observed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-observed-coverage
+          path: results/d8_observed/
+          if-no-files-found: error
+      - run: python scripts/paper_a1_d8_signed_boundary.py --observed-dir inputs/observed --demand-dir inputs/stock --output-dir results/d8_signed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-signed-boundary
+          path: results/d8_signed/
+          if-no-files-found: error
+      - run: python scripts/paper_a1_d8_ng_closure.py --boundary results/d8_signed/signed_boundary_hourly.csv --output-dir results/d8_closure
+        env:
+          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-ng-closure
+          path: results/d8_closure/
+          if-no-files-found: error
+  d8_closure_diagnostics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46513371010
+          name: d8-ng-closure
+          path: inputs/closure
+      - run: python scripts/paper_a1_d8_closure_diagnostics.py --input-dir inputs/closure --output-dir results/diagnostics
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-closure-diagnostics
+          path: results/diagnostics/
+          if-no-files-found: error
+  d8_fuel_pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46513371010
+          name: d8-ng-closure
+          path: inputs/closure
+      - run: python scripts/paper_a1_d8_fuel_pilot.py --closure-dir inputs/closure --output-dir results/fuel
+        env:
+          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-fuel-pilot
+          path: results/fuel/
+          if-no-files-found: error
+  d8_stock_fuel_audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46208957269
+          name: paper-a1-national-exact-key-baseline
+          path: inputs/stock
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46562452034
+          name: d8-fuel-pilot
+          path: inputs/fuel
+      - run: python scripts/paper_a1_d8_fuel_missingness.py --fuel-dir inputs/fuel --output-dir results/fuel_missingness
+      - run: python scripts/paper_a1_d8_stock_fuel.py --stock-dir inputs/stock --fuel-dir inputs/fuel --output-dir results/stock_fuel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-stock-fuel-audit
+          path: |
+            results/fuel_missingness/
+            results/stock_fuel/
+          if-no-files-found: error
+  d8_calibration_gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46698111986
+          name: d8-stock-fuel-audit
+          path: inputs/audit
+      - run: python scripts/paper_a1_d8_calibration_gate.py --input-dir inputs/audit --output-dir results/gate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-calibration-gate
+          path: results/gate/
+          if-no-files-found: error
+  d8_erco_baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3 pypsa==0.35.2 highspy
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46562452034
+          name: d8-fuel-pilot
+          path: inputs/fuel
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46727862409
+          name: d8-calibration-gate
+          path: inputs/gate
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46513371010
+          name: d8-ng-closure
+          path: inputs/closure
+      - run: python scripts/paper_a1_d8_erco_baseline.py --fuel-dir inputs/fuel --gate-dir inputs/gate --closure-dir inputs/closure --output-dir results/erco
+      - run: |
+          python - <<'PY'
+          import pandas as pd
+          import numpy as np
+          h=pd.read_csv("results/erco/hourly.csv")
+          rows=[]
+          for year,g in h.groupby("year"):
+              for fuel in ["COL","NG","NUC","SUN","WAT","WND"]:
+                  v=g[["observed_"+fuel,fuel]].dropna()
+                  e=v[fuel]-v["observed_"+fuel]
+                  rows.append(dict(year=int(year),fuel=fuel,hours=len(v),mae=float(e.abs().mean()),rmse=float(np.sqrt((e**2).mean())),bias=float(e.mean()),observed_mwh=float(v["observed_"+fuel].sum()),predicted_mwh=float(v[fuel].sum())))
+          s=pd.DataFrame(rows)
+          s.to_csv("results/erco/annual_metrics.csv",index=False)
+          print(s.to_json(orient="records"))
+          b=h.groupby("year")[["boundary_supply","boundary_sink"]].sum()
+          b.to_csv("results/erco/boundary_summary.csv")
+          print(b.reset_index().to_json(orient="records"))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-erco-baseline
+          path: results/erco/
+          if-no-files-found: error
+  d8_erco_b1_screen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46733243973
+          name: d8-erco-baseline
+          path: inputs/baseline
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46727862409
+          name: d8-calibration-gate
+          path: inputs/gate
+      - run: python scripts/paper_a1_d8_erco_b1_grid.py --output-dir results/grid
+      - run: python scripts/paper_a1_d8_erco_b1_screen.py --baseline-dir inputs/baseline --grid-dir results/grid --gate-dir inputs/gate --output-dir results/screen
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-erco-b1-screen
+          path: |
+            results/grid/
+            results/screen/
+          if-no-files-found: error
+  d8_erco_b1_validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3 pypsa==0.35.2 highspy
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46562452034
+          name: d8-fuel-pilot
+          path: inputs/fuel
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46727862409
+          name: d8-calibration-gate
+          path: inputs/gate
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46513371010
+          name: d8-ng-closure
+          path: inputs/closure
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46746224470
+          name: d8-erco-b1-screen
+          path: inputs/selected
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46733243973
+          name: d8-erco-baseline
+          path: inputs/baseline
+      - run: python scripts/paper_a1_d8_erco_baseline.py --fuel-dir inputs/fuel --gate-dir inputs/gate --closure-dir inputs/closure --selected-dir inputs/selected --output-dir results/b1
+      - run: |
+          python - <<'PY'
+          import pandas as pd
+          import numpy as np
+          from pathlib import Path
+          a=pd.read_csv(next(Path("inputs/baseline").rglob("hourly.csv")))
+          b=pd.read_csv("results/b1/hourly.csv")
+          q=pd.read_csv(next(Path("inputs/gate").rglob("paired_target_screen.csv"))).query("ba=='ERCO'").set_index("fueltype")
+          assert not a.time.duplicated().any() and not b.time.duplicated().any()
+          assert set(a.time)==set(b.time)
+          d=a.merge(b,on="time",suffixes=("_b0","_b1"),validate="one_to_one")
+          rows=[]
+          for year,g in d.groupby("year_b0"):
+              for k in ["COL","NG","NUC","SUN","WAT","WND"]:
+                  obs=g["observed_"+k+"_b0"]
+                  assert np.allclose(obs,g["observed_"+k+"_b1"],equal_nan=True)
+                  v=obs.notna()
+                  cap=q.loc[k,"stock_mw_train" if year==2024 else "stock_mw_test"]
+                  row=dict(year=int(year),fuel=k,hours=int(v.sum()),admitted=False)
+                  for m in ["b0","b1"]:
+                      e=g.loc[v,k+"_"+m]-obs[v]
+                      row["nrmse_"+m]=float(np.sqrt((e**2).mean())/cap)
+                      row["bias_"+m]=float(e.mean())
+                  rows.append(row)
+          s=pd.DataFrame(rows)
+          s.to_csv("results/b1/paired_metrics.csv",index=False)
+          print(s.to_json(orient="records"))
+          print(s.groupby("year")[["nrmse_b0","nrmse_b1"]].mean().reset_index().to_json(orient="records"))
+          z=d.groupby("year_b0")[[k+"_"+m for k in ["boundary_supply","boundary_sink"] for m in ["b0","b1"]]].sum()
+          z.to_csv("results/b1/paired_boundary.csv")
+          print(z.reset_index().to_json(orient="records"))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-erco-b1-validation
+          path: results/b1/
+          if-no-files-found: error
+  d8_erco_b2_screen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46733243973
+          name: d8-erco-baseline
+          path: inputs/baseline
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46727862409
+          name: d8-calibration-gate
+          path: inputs/gate
+      - run: python scripts/paper_a1_d8_erco_b1_grid.py --output-dir results/grid
+      - run: python scripts/paper_a1_d8_erco_b2_screen.py --baseline-dir inputs/baseline --grid-dir results/grid --gate-dir inputs/gate --output-dir results/screen
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-erco-b2-screen
+          path: |
+            results/grid/
+            results/screen/
+          if-no-files-found: error
+  d8_erco_b2_validation:
+    needs: d8_erco_b2_screen
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3 pypsa==0.35.2 highspy
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46562452034
+          name: d8-fuel-pilot
+          path: inputs/fuel
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46727862409
+          name: d8-calibration-gate
+          path: inputs/gate
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46513371010
+          name: d8-ng-closure
+          path: inputs/closure
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46733243973
+          name: d8-erco-baseline
+          path: inputs/b0
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46774139645
+          name: d8-erco-b1-validation
+          path: inputs/b1
+      - uses: actions/download-artifact@v4
+        with:
+          name: d8-erco-b2-screen
+          path: inputs/selected
+      - run: python scripts/paper_a1_d8_erco_baseline.py --fuel-dir inputs/fuel --gate-dir inputs/gate --closure-dir inputs/closure --selected-dir inputs/selected --output-dir results/b2
+      - run: python scripts/paper_a1_d8_erco_b2_compare.py --b0-dir inputs/b0 --b1-dir inputs/b1 --b2-dir results/b2 --gate-dir inputs/gate --output-dir results/comparison
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d8-erco-b2-validation
+          path: |
+            results/b2/
+            results/comparison/
+          if-no-files-found: error
+  d9_weather_interface:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46214884211
+          pattern: d5-*
+          path: inputs/weather
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46733243973
+          name: d8-erco-baseline
+          path: inputs/baseline
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46727862409
+          name: d8-calibration-gate
+          path: inputs/gate
+      - run: python scripts/paper_a1_d9_weather_interface.py --weather-dir inputs/weather --baseline-dir inputs/baseline --gate-dir inputs/gate --output-dir results/d9
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d9-weather-interface
+          path: results/d9/
+          if-no-files-found: error
+  d9_weather_dispatch:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [control, wind, solar, combined]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3 pypsa==0.35.2 highspy
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46562452034
+          name: d8-fuel-pilot
+          path: inputs/fuel
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46727862409
+          name: d8-calibration-gate
+          path: inputs/gate
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46513371010
+          name: d8-ng-closure
+          path: inputs/closure
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46746224470
+          name: d8-erco-b1-screen
+          path: inputs/selected
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47141156391
+          name: d9-weather-interface
+          path: inputs/weather
+      - run: python scripts/paper_a1_d9_weather_dispatch.py --fuel-dir inputs/fuel --gate-dir inputs/gate --closure-dir inputs/closure --selected-dir inputs/selected --weather-dir inputs/weather --scenario ${{ matrix.scenario }} --output-dir results/b3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d9-dispatch-${{ matrix.scenario }}
+          path: results/b3/
+          if-no-files-found: error
+  d9_factorial:
+    needs: d9_weather_dispatch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: d9-dispatch-*
+          path: inputs/dispatch
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46727862409
+          name: d8-calibration-gate
+          path: inputs/gate
+      - run: python scripts/paper_a1_d9_factorial.py --dispatch-dir inputs/dispatch --gate-dir inputs/gate --output-dir results/factorial
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d9-factorial
+          path: results/factorial/
+          if-no-files-found: error

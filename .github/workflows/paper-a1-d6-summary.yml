@@ -1,0 +1,32 @@
+name: Paper A1 D6 paired summaries
+on:
+  push:
+    paths:
+      - "scripts/paper_a1_e4_d6_paired_summary.py"
+      - ".github/workflows/paper-a1-d6-summary.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  summarize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46214884211
+          pattern: d5-*
+          path: inputs/d5
+          merge-multiple: false
+      - run: python scripts/paper_a1_e4_d6_paired_summary.py --input-dir inputs/d5 --output-dir results/d6
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d6-paired-summary
+          path: results/d6/
+          if-no-files-found: error
