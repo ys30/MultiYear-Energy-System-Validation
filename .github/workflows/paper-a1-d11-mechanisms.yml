@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/paper-a1-d11-mechanisms.yml'
       - 'scripts/paper_a1_d11_energy_decomposition.py'
+      - 'scripts/paper_a1_d11_storage_diagnostics.py'
 permissions:
   contents: read
   actions: read
@@ -49,4 +50,10 @@ jobs:
         with:
           name: d11-mechanisms
           path: results/d11/
+          if-no-files-found: error
+      - run: python scripts/paper_a1_d11_storage_diagnostics.py --baseline-dir inputs/baseline --storage-dir inputs/storage --weather-dir inputs/weather --gate-dir inputs/gate --output-dir results/diagnostics
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d11-storage-diagnostics
+          path: results/diagnostics/
           if-no-files-found: error
