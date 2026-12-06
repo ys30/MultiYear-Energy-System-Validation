@@ -1,0 +1,61 @@
+name: Paper A1 D17 figure archive
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/pudl-coverage-diagnostics-20261116]
+    paths: ['.github/workflows/paper-a1-d17-figure-archive.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47598401301
+          path: inputs/d14
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47675698999
+          name: d16-paired-evaluation
+          path: inputs/d16
+      - run: |
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import hashlib,csv,json,shutil
+          out=Path('archive');out.mkdir()
+          files=[]
+          for root,run in [('d14',47598401301),('d16',47675698999)]:
+              src=Path('inputs')/root
+              for p in sorted(src.rglob('*')):
+                  if not p.is_file():continue
+                  dst=out/root/p.relative_to(src)
+                  dst.parent.mkdir(parents=True,exist_ok=True)
+                  shutil.copyfile(p,dst)
+                  assert dst.stat().st_size>0
+                  if dst.suffix=='.png':
+                      with Image.open(dst) as im:im.verify()
+                  if dst.suffix=='.pdf':assert dst.read_bytes().startswith(b'%PDF')
+                  if dst.suffix=='.svg':assert '<svg' in dst.read_text()
+                  files.append([str(dst.relative_to(out)),run,dst.stat().st_size,hashlib.sha256(dst.read_bytes()).hexdigest()])
+          for root,count in [('d14',7),('d16',1)]:
+              for ext in ['pdf','png','svg']:
+                  assert len(list((out/root).rglob('*.'+ext)))==count,(root,ext)
+          with (out/'SHA256_manifest.csv').open('w',newline='') as f:
+              w=csv.writer(f);w.writerow(['path','source_run','bytes','sha256']);w.writerows(files)
+          (out/'provenance.json').write_text(json.dumps({'source_runs':[47598401301,47675698999],'figure_count':8,'visual_review':'pending','admitted':False},indent=2))
+          print('Eight figures in three formats; source files and manifests retained:',len(files))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d17-eight-figure-archive
+          path: archive/
+          if-no-files-found: error
