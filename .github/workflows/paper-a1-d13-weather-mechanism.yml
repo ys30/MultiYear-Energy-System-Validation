@@ -1,0 +1,114 @@
+name: Paper A1 D13 weather mechanism
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/pudl-coverage-diagnostics-20261116
+    paths:
+      - '.github/workflows/paper-a1-d13-weather-mechanism.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47549689725
+          name: d13-fuel-intake
+          path: inputs/fuel
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47555088334
+          name: d13-stock-gate
+          path: inputs/gate
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46214884211
+          pattern: d5-*
+          path: inputs/weather
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47570541721
+          name: d13-ciso-subsystem
+          path: inputs/ciso
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47153989454
+          pattern: d9-dispatch-*
+          path: inputs/erco
+      - run: |
+          python - <<'PY'
+          import pandas as pd
+          import numpy as np
+          from pathlib import Path
+          def read(root,name):
+              fs=list(Path(root).rglob(name))
+              assert len(fs)==1,(root,name)
+              return pd.read_csv(fs[0])
+          f=read('inputs/fuel','fuel_source.csv')
+          f['time']=pd.to_datetime(f.period,utc=True)
+          f['value']=pd.to_numeric(f.value,errors='coerce').replace([np.inf,-np.inf],np.nan)
+          q=read('inputs/gate','paired_target_screen.csv')
+          fs=list(Path('inputs/weather').rglob('paired.csv'))
+          assert len(fs)==8
+          w=pd.concat([pd.read_csv(x) for x in fs])
+          w['time']=pd.to_datetime(w.time,utc=True)
+          rows=[];hourly=[]
+          for ba in ['CISO','ERCO']:
+              stock=q[q.ba.eq(ba)].set_index('fueltype')
+              obs=f[f.respondent.eq(ba)].pivot(index='time',columns='fueltype',values='value')
+              if ba=='CISO':
+                  h=read('inputs/ciso','hourly.csv')
+              else:
+                  h=pd.concat([read('inputs/erco/d9-dispatch-'+m,'hourly.csv').assign(scenario=m) for m in ['control','combined']])
+              h['time']=pd.to_datetime(h.time,utc=True)
+              for tech,k in [('wind','WND'),('solar','SUN')]:
+                  train=obs.loc[obs.index.year==2024,k].div(stock.loc[k,'stock_mw_train']).clip(0,1)
+                  clim=train.groupby([train.index.month,train.index.hour]).mean()
+                  g=w[w.ba.eq(ba)&w.tech.eq(tech)].set_index('time')
+                  assert g.index.is_unique
+                  for y in [2024,2025]:
+                      cap=stock.loc[k,'stock_mw_train' if y==2024 else 'stock_mw_test']
+                      for m in [2,5,8]:
+                          ix=pd.date_range(f'{y}-{m:02d}-01',periods=168,freq='h',tz='UTC')
+                          a=g.reindex(ix)
+                          cf=clim.reindex(pd.MultiIndex.from_arrays([ix.month,ix.hour])).to_numpy()
+                          z=pd.DataFrame(index=ix)
+                          z['observed']=obs[k].reindex(ix)
+                          z['climatology']=cf*cap
+                          assert a.covered_capacity_mw.gt(0).all() and a.covered_capacity_mw.le(cap+.001).all()
+                          assert a.modeled_mw.ge(-1e-6).all() and a.modeled_mw.le(a.covered_capacity_mw+.001).all()
+                          z['hybrid']=(a.modeled_mw+(cap-a.covered_capacity_mw).clip(lower=0)*cf).clip(0,cap)
+                          for model,upper in [('control','climatology'),('combined','hybrid')]:
+                              v=h[h.scenario.eq(model)].set_index('time').reindex(ix)
+                              z[model]=v[k]
+                              assert np.allclose(v['observed_'+k],z.observed)
+                              assert (z[model]-z[upper]).max()<=.001
+                          assert np.isfinite(z).all().all()
+                          for model,upper in [('control','climatology'),('combined','hybrid')]:
+                              err=z[upper]-z.observed
+                              dispatch=z[model]-z.observed
+                              rows.append(dict(ba=ba,year=y,month=m,tech=tech,scenario=model,profile_nrmse=np.sqrt((err**2).mean())/cap,profile_bias_mw=err.mean(),profile_corr=z[upper].corr(z.observed),dispatch_nrmse=np.sqrt((dispatch**2).mean())/cap,observed_above_profile_hours=int(err.lt(-.001).sum()),profile_minus_dispatch_mwh=(z[upper]-z[model]).sum(),admitted=False))
+                          hourly.append(z.assign(ba=ba,year=y,month=m,tech=tech,admitted=False))
+          r=pd.DataFrame(rows)
+          Path('results').mkdir(exist_ok=True)
+          r.to_csv('results/profile_metrics.csv',index=False)
+          pd.concat(hourly).to_csv('results/profile_hourly.csv',index_label='time')
+          print(r.groupby(['ba','year','tech','scenario'])[['profile_nrmse','profile_bias_mw','profile_corr','dispatch_nrmse','observed_above_profile_hours','profile_minus_dispatch_mwh']].mean().to_string())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d13-weather-mechanism
+          path: results/
+          if-no-files-found: error
