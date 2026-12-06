@@ -1,0 +1,75 @@
+name: Paper A1 D13 profile transfer
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/pudl-coverage-diagnostics-20261116
+    paths:
+      - '.github/workflows/paper-a1-d13-profile-transfer.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47587640705
+          name: d13-weather-mechanism
+          path: inputs/profile
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47555088334
+          name: d13-stock-gate
+          path: inputs/gate
+      - run: |
+          python - <<'PY'
+          import pandas as pd
+          import numpy as np
+          from pathlib import Path
+          h=pd.read_csv(next(Path('inputs/profile').rglob('profile_hourly.csv')))
+          q=pd.read_csv(next(Path('inputs/gate').rglob('paired_target_screen.csv')))
+          assert len(h)==4032 and h.admitted.eq(False).all()
+          rows=[];out=[];params=[]
+          for (ba,tech),g in h.groupby(['ba','tech']):
+              g=g.copy()
+              k={'wind':'WND','solar':'SUN'}[tech]
+              s=q[q.ba.eq(ba)&q.fueltype.eq(k)].iloc[0]
+              g['cap']=g.year.map({2024:s.stock_mw_train,2025:s.stock_mw_test})
+              assert np.isfinite(g[['observed','hybrid','climatology','cap']]).all().all() and g.cap.gt(0).all()
+              for y in [2024,2025]:
+                  for m in [2,5,8]:
+                      train=g[g.year.eq(2024)&(g.month.ne(m) if y==2024 else True)]
+                      z=g[g.year.eq(y)&g.month.eq(m)].copy()
+                      assert len(z)==168 and len(train)==(336 if y==2024 else 504)
+                      x=train.hybrid/train.cap
+                      t=train.observed/train.cap
+                      alpha=float((x*t).sum()/(x*x).sum())
+                      assert np.isfinite(alpha) and alpha>=0
+                      params.append(dict(ba=ba,tech=tech,year=y,month=m,alpha=alpha,train_hours=len(train),admitted=False))
+                      z['scaled']=(alpha*z.hybrid).clip(0,z.cap)
+                      z['alpha']=alpha
+                      for model in ['climatology','hybrid','scaled']:
+                          e=z[model]-z.observed
+                          rows.append(dict(ba=ba,tech=tech,year=y,month=m,model=model,nrmse=np.sqrt((e**2).mean())/z.cap.iloc[0],bias_mw=e.mean(),corr=z[model].corr(z.observed),above_hours=int(e.lt(-.001).sum()),admitted=False))
+                      out.append(z)
+          Path('results').mkdir(exist_ok=True)
+          r=pd.DataFrame(rows)
+          r.to_csv('results/transfer_metrics.csv',index=False)
+          pd.DataFrame(params).to_csv('results/frozen_parameters.csv',index=False)
+          pd.concat(out).to_csv('results/transfer_hourly.csv',index=False)
+          print(pd.DataFrame(params).to_string(index=False))
+          print(r.groupby(['ba','tech','year','model'])[['nrmse','bias_mw','corr','above_hours']].mean().to_string())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d13-profile-transfer
+          path: results/
+          if-no-files-found: error
