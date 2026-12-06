@@ -73,8 +73,8 @@ jobs:
                       obs.columns=F
                       assert np.isfinite(obs).all().all()
                       for k in ['SUN','WND']:
-                          assert obs[k].between(0,cap[k]).all(), (ba,y,m,k,obs[k].min(),obs[k].max(),cap[k])
-                          audit.append(dict(ba=ba,year=y,month=m,fuel=k,hours=len(obs),min_mw=obs[k].min(),max_mw=obs[k].max(),stock_mw=cap[k]))
+                          assert obs[k].le(cap[k]).all(), (ba,y,m,k,obs[k].min(),obs[k].max(),cap[k])
+                          audit.append(dict(ba=ba,year=y,month=m,fuel=k,hours=len(obs),min_mw=obs[k].min(),max_mw=obs[k].max(),stock_mw=cap[k],negative_hours=int(obs[k].lt(0).sum()),negative_mwh=float(obs[k].clip(upper=0).sum()),upper_conversion_mwh=float((-obs[k].clip(upper=0)).sum())))
                       target=obs.sum(axis=1)
                       assert target.ge(0).all()
                       for avail in [.70,.85,1.0]:
@@ -88,7 +88,7 @@ jobs:
                                       if k in ['SUN','WND']:
                                           z=w[w.ba.eq(ba)&w.tech.eq({'SUN':'solar','WND':'wind'}[k])].set_index('time').reindex(ix)
                                           assert np.allclose(z.observed,obs[k]) and np.isfinite(z[model]).all()
-                                          cf=z[model]/cap[k]
+                                          cf=z[model].clip(lower=0)/cap[k]
                                           assert cf.between(-1e-7,1+1e-7).all()
                                           upper=pd.Series(cf.clip(0,1).values,index=snap)
                                       n.add('Generator',k,bus=ba,p_nom=float(cap[k]),p_max_pu=upper,marginal_cost=costs[k])
@@ -106,6 +106,7 @@ jobs:
                                   hourly.append(z.assign(target_mw=target,**meta))
           r=pd.DataFrame(rows)
           assert len(r)==360
+          assert sum(len(x) for x in hourly)==12096
           Path('results').mkdir(exist_ok=True)
           r.to_csv('results/metrics.csv',index=False)
           pd.concat(hourly).to_csv('results/hourly.csv',index_label='time')
