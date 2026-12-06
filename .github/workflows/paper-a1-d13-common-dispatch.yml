@@ -1,0 +1,121 @@
+name: Paper A1 D13 common dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/pudl-coverage-diagnostics-20261116
+    paths:
+      - '.github/workflows/paper-a1-d13-common-dispatch.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas==2.2.3 numpy==2.1.3 pypsa==0.35.2 highspy
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47590899485
+          name: d13-profile-transfer
+          path: inputs/transfer
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47570541721
+          name: d13-ciso-subsystem
+          path: inputs/ciso
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47153989454
+          name: d9-dispatch-control
+          path: inputs/erco
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47555088334
+          name: d13-stock-gate
+          path: inputs/gate
+      - run: |
+          python - <<'PY'
+          import pandas as pd
+          import numpy as np
+          import pypsa
+          from pathlib import Path
+          def read(root,name):
+              fs=list(Path(root).rglob(name))
+              assert len(fs)==1
+              return pd.read_csv(fs[0])
+          w=read('inputs/transfer','transfer_hourly.csv')
+          w['time']=pd.to_datetime(w.time,utc=True)
+          q=read('inputs/gate','paired_target_screen.csv')
+          F=['COL','NG','NUC','SUN','WND']
+          rows=[];hourly=[]
+          for ba in ['CISO','ERCO']:
+              stock=q[q.ba.eq(ba)].set_index('fueltype').loc[F]
+              assert stock.paired_strict_candidate.eq(True).all()
+              h=read('inputs/'+ba.lower(),'hourly.csv')
+              if ba=='CISO': h=h[h.scenario.eq('control')]
+              h['time']=pd.to_datetime(h.time,utc=True)
+              for y in [2024,2025]:
+                  cap=stock['stock_mw_train' if y==2024 else 'stock_mw_test']
+                  for m in [2,5,8]:
+                      b=h[h.year.eq(y)&h.month.eq(m)].set_index('time').sort_index()
+                      ix=b.index;snap=ix.tz_localize(None)
+                      assert len(ix)==168 and ix.is_unique and (ix[1:]-ix[:-1]==pd.Timedelta(hours=1)).all()
+                      obs=b[['observed_'+k for k in F]].copy()
+                      obs.columns=F
+                      assert np.isfinite(obs).all().all()
+                      target=obs.sum(axis=1)
+                      assert target.ge(0).all()
+                      for avail in [.70,.85,1.0]:
+                          for order in ['coal_first','gas_first']:
+                              costs=dict(COL=35 if order=='coal_first' else 50,NG=50 if order=='coal_first' else 35,NUC=10,SUN=0,WND=0)
+                              for model in ['climatology','hybrid','scaled']:
+                                  n=pypsa.Network();n.set_snapshots(snap);n.add('Bus',ba)
+                                  n.add('Load','target',bus=ba,p_set=pd.Series(target.values,index=snap))
+                                  for k in F:
+                                      upper=avail
+                                      if k in ['SUN','WND']:
+                                          z=w[w.ba.eq(ba)&w.tech.eq({'SUN':'solar','WND':'wind'}[k])].set_index('time').reindex(ix)
+                                          assert np.allclose(z.observed,obs[k]) and np.isfinite(z[model]).all()
+                                          cf=z[model]/cap[k]
+                                          assert cf.between(-1e-7,1+1e-7).all()
+                                          upper=pd.Series(cf.clip(0,1).values,index=snap)
+                                      n.add('Generator',k,bus=ba,p_nom=float(cap[k]),p_max_pu=upper,marginal_cost=costs[k])
+                                  bound=float(target.max()+cap.sum())
+                                  n.add('Generator','boundary_supply',bus=ba,p_nom=bound,marginal_cost=10000)
+                                  n.add('Generator','boundary_sink',bus=ba,p_nom=bound,sign=-1,marginal_cost=10000)
+                                  assert n.optimize(solver_name='highs')==('ok','optimal')
+                                  z=n.generators_t.p.set_axis(ix)
+                                  assert (z[F].sum(axis=1)+z.boundary_supply-z.boundary_sink-target).abs().max()<=.001
+                                  meta=dict(ba=ba,year=y,month=m,availability=avail,order=order,model=model,admitted=False)
+                                  for k in F:
+                                      e=z[k]-obs[k]
+                                      rows.append(dict(**meta,fuel=k,nrmse=np.sqrt((e**2).mean())/cap[k],bias_mw=e.mean(),supply_mwh=z.boundary_supply.sum(),sink_mwh=z.boundary_sink.sum()))
+                                      z['observed_'+k]=obs[k]
+                                  hourly.append(z.assign(target_mw=target,**meta))
+          r=pd.DataFrame(rows)
+          assert len(r)==1080
+          p=r.pivot(index=['ba','year','month','availability','order','fuel'],columns='model',values='nrmse').reset_index()
+          p['physical_delta']=p.hybrid-p.climatology
+          p['scaled_delta']=p.scaled-p.climatology
+          p['admitted']=False
+          Path('results').mkdir(exist_ok=True)
+          r.to_csv('results/metrics.csv',index=False)
+          p.to_csv('results/paired.csv',index=False)
+          pd.concat(hourly).to_csv('results/hourly.csv',index_label='time')
+          print(p.groupby(['ba','year','availability','order'])[['physical_delta','scaled_delta']].mean().to_string())
+          print(p.groupby(['ba','year','availability','order','month'])[['physical_delta','scaled_delta']].mean().groupby(level=[0,1]).agg(['min','max']).to_string())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d13-common-dispatch
+          path: results/
+          if-no-files-found: error
