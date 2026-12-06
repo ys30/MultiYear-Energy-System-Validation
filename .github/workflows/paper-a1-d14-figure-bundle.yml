@@ -1,0 +1,86 @@
+name: Paper A1 D14 figure bundle
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/pudl-coverage-diagnostics-20261116
+    paths:
+      - '.github/workflows/paper-a1-d14-figure-bundle.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install matplotlib==3.10.0 pandas==2.2.3 pillow
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47596136248
+          name: d14-core-figures
+          path: results
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47594934478
+          name: d14-regional-figures
+          path: results
+      - run: |
+          python - <<'PY'
+          import matplotlib
+          matplotlib.use('Agg')
+          import matplotlib.pyplot as plt
+          from matplotlib.patches import FancyBboxPatch
+          from pathlib import Path
+          from PIL import Image
+          import pandas as pd
+          import hashlib,json
+          out=Path('results')
+          fig,ax=plt.subplots(figsize=(7.2,4.8))
+          ax.set(xlim=(0,10),ylim=(0,10));ax.axis('off')
+          plt.rcParams.update({'pdf.fonttype':42,'svg.fonttype':'none'})
+          def box(x,y,w,h,title,body):
+              ax.add_patch(FancyBboxPatch((x,y),w,h,boxstyle='round,pad=.12',facecolor='#F1F5F8',edgecolor='#236B91',linewidth=1))
+              ax.text(x+w/2,y+h*.70,title,ha='center',va='center',fontsize=10,weight='bold')
+              ax.text(x+w/2,y+h*.31,body,ha='center',va='center',fontsize=8)
+          def arrow(x,y,x2,y2):
+              ax.annotate('',xy=(x2,y2),xytext=(x,y),arrowprops=dict(arrowstyle='->',color='#555555',lw=1.2))
+          box(.3,8,4.2,1.5,'Inventory and observations','EIA / PUDL\nCapacity and hourly generation')
+          box(5.5,8,4.2,1.5,'Weather representation','Historical climatology\nPhysics-informed wind and solar')
+          box(.3,5.7,4.2,1.5,'Data quality gate','Coverage, stock consistency\nSigned boundary diagnostics')
+          box(5.5,5.7,4.2,1.5,'Profile construction','Covered fleet + uncovered climatology\nFrozen historical scaling')
+          arrow(2.4,8,2.4,7.35);arrow(7.6,8,7.6,7.35)
+          box(2.3,3.3,5.4,1.5,'Conditional PyPSA dispatch','Matched hourly targets and capacity\nWeather, storage and cost scenarios')
+          arrow(2.4,5.7,4,4.95);arrow(7.6,5.7,6,4.95)
+          box(.3,.7,4.2,1.5,'Within-region evaluation','Fuel-level errors, energy balance\nStorage and cost interactions')
+          box(5.5,.7,4.2,1.5,'Regional transfer evaluation','Matched windows, bias correction\nCommon five-fuel sensitivity')
+          arrow(4,3.3,2.4,2.35);arrow(6,3.3,7.6,2.35)
+          for ext in ['pdf','svg','png']:fig.savefig(out/('fig1_framework.'+ext),dpi=300,bbox_inches='tight')
+          plt.close(fig)
+          stems=['fig1_framework','fig2_data_gate','fig3_erco_weather','fig4_storage_cost','fig5_regional_reversal','fig6_profile_transfer','fig7_structural_robustness']
+          expected={s+'.'+e for s in stems for e in ['pdf','svg','png']}
+          expected|={s+'.csv' for s in stems[1:]}|{'table_regional_dispatch.csv'}
+          assert {p.name for p in out.iterdir()}==expected
+          rows=[]
+          for name in sorted(expected):
+              p=out/name
+              assert p.stat().st_size>0
+              if p.suffix=='.png':
+                  with Image.open(p) as im: im.verify()
+              elif p.suffix=='.pdf': assert p.read_bytes().startswith(b'%PDF-')
+              elif p.suffix=='.svg': assert '<svg' in p.read_text()
+              elif p.suffix=='.csv': assert len(pd.read_csv(p))>0
+              rows.append(dict(file=name,bytes=p.stat().st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest()))
+          pd.DataFrame(rows).to_csv(out/'SHA256_manifest.csv',index=False)
+          (out/'provenance.json').write_text(json.dumps({'core_run':47596136248,'regional_run':47594934478,'scope':'Conditional dispatch; no empirical admission; no independent forecast','figure3':'Three matched windows per year','figure4':'Eight windows pooled across years'},indent=2))
+          print('Verified',len(rows),'figure and source files; manifest and provenance added.')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d14-complete-figure-bundle
+          path: results/
+          if-no-files-found: error
