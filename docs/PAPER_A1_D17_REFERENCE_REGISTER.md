@@ -33,7 +33,7 @@
 | R27 | 10.1016/j.apenergy.2021.116726 | network resolution | D20b.1 metadata audit |
 | R28 | 10.1038/s41597-024-03894-w | US wind solar | D20b.2 recorded publisher check |
 | R29 | 10.1016/j.apenergy.2015.03.121 | WIND Toolkit | D20b.3 recorded abstract check |
-| R30 | 10.1038/s41597-023-02804-w | PLUSWIND | D20b.3 recorded DOE check; publisher pending |
+| R30 | 10.1038/s41597-023-02804-w | PLUSWIND | D20b.5 publisher, PubMed and LBNL verified |
 | R31 | https://confluence.ecmwf.int/pages/viewpage.action?pageId=185081924 | ERA5 documentation | prior documentation check; ARCO convention pending |
 
 ## Verified bibliographic records
@@ -48,4 +48,4 @@ Reanalysis-based wind generation modeling has demonstrated geographically hetero
 Resolve R06 DOI, complete and independently verify all prior metadata and source claims, add dataset citations and version-specific software references. Do not count DOI presence as verification. No full bibliography freeze yet.
 
 ## D20b.4 reconciliation
-31 distinct locator records, including 16 manuscript bibliography entries. Statuses above are inherited audit records, not fresh external verification. Manuscript IDs R07 R09 R16 R17 R18 R19 R20 R21 R23 R25 R26 R27 R28 R29 R30 R31. Remaining 15 are candidates or data provenance references. Do not force citation count to 40. R30 author/title metadata requires direct publisher check before freeze. R22 exact PUDL version requires independent confirmation. No new LP.
+31 distinct locator records, including 16 manuscript bibliography entries. Statuses above are inherited audit records, not fresh external verification. Manuscript IDs R07 R09 R16 R17 R18 R19 R20 R21 R23 R25 R26 R27 R28 R29 R30 R31. Remaining 15 are candidates or data provenance references. Do not force citation count to 40. R30 author/title metadata verified in D20b.5 against publisher and PubMed; technical validation excerpts checked. R22 exact PUDL version requires independent confirmation. No new LP.
