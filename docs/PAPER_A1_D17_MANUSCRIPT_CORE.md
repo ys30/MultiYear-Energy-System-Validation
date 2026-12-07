@@ -32,20 +32,55 @@ Separate ERCO storage experiments use cyclic storage, power equal to 5% of peak 
 D5 profile NRMSE divides RMSE by mean observed BA generation in the window. Dispatch NRMSE divides fuel-specific RMSE by annual mapped fuel capacity. These magnitudes are not directly comparable. Primary dispatch scoring averages fuel NRMSE equally, with arithmetic means across matched windows and settings. Sensitivities include mean fuel RMSE in MW, MAE, sum of fuel RMSE divided by sum of capacity, and coal-excluded scoring. Capacity-weighted NRMSE is proportional to mean fuel RMSE within fixed region/year/group and is not independent corroboration. Configurations are sensitivity settings, not independent replicates; results are descriptive. Four-window pooled D9 results are reported separately from three-window arithmetic means. Historical logs identify pvlib 0.11.2 for D5 and PyPSA 0.35.2, Linopy 0.10.1 and HiGHS 1.16.1 for the common dispatch and observed diagnostic. Exact historical script identity, complete environment locks and permanent data archive remain pending.
 
 ## Results
-### Data eligibility (Fig. 2)
-Of 49 region–fuel pairs, 24 pass the strict candidate screen, 17 are blocked and eight are not reported. These counts describe data compatibility, not validated full-grid dispatch.
 
-### Weather and storage (Figs. 3–4)
-Figure 3 uses three matched 168-hour windows per year. In the ERCO six-fuel matched subsystem, the 2025 arithmetic mean NRMSE decreases from .144107 to .121889 with combined physical weather. Separately, the D9 four-window pooled six-fuel NRMSE decreases from .147547 to .124322; this is a distinct aggregation and is not the Figure 3 estimate. In separate eight-window storage experiments, mean 8-hour storage discharge under combined weather is 20849 MWh under S0, 2984 under S1/S2 and 12424 under S3. These are modeled responses to hypothetical cost assumptions, not observed storage behavior.
+### Eligibility and scope (Fig. 2)
+Of 49 region–fuel combinations, 24 (49.0%) pass the paired strict screen, 17 are blocked and eight lack a joined screen record. The latter does not establish structural zero generation. CISO and ERCO each have six strict fuels, but their sixth fuels differ (oil and hydro, respectively). Their common five fuels therefore define the harmonized comparison. Screening establishes compatibility with annual stock and coverage requirements, not actual availability or full-grid validity.
 
-### Regional reversal and scaling (Figs. 5–7)
-In original six-fuel matched subsystems, 2025 mean error changes from .144107 to .121889 in ERCO and .270519 to .336120 in CISO. Scaling yields .117228 and .296106 respectively. These original subsystems differ in fuel composition. Under the common five-fuel design, the reversal persists across all twelve year-setting means per BA for both hybrid and scaled profiles relative to climatology, but not necessarily every window. In the four region-year means, capacity-weighted NRMSE changes from .082106 to .167237, .070930 to .174966, .149922 to .125482 and .146211 to .112591 (CISO 2024/25, ERCO 2024/25). All four scoring metrics and coal-excluded scoring retain the aggregate reversal; capacity-weighted NRMSE and mean fuel RMSE are algebraically related within fixed stock and do not constitute independent corroboration.
+### ERCO weather and storage sensitivity (Figs. 3–4)
+In the matched six-fuel ERCO subsystem, 2025 mean NRMSE decreases from 0.144107 to 0.121889 under combined physical weather. Separately, the D9 four-window pooled result decreases from 0.147547 to 0.124322 (15.74%); the pooled result is not the matched-window figure estimate. In 2024, the D9 wind-only pooled score is lower than the combined score, so adding physical solar is not uniformly beneficial. In separate eight-window storage experiments, combined weather with 8-hour storage yields mean discharge of 20,849 MWh under the coal-first 35/50 cost pair, approximately 2,984 MWh under 40/45 and 45/45, and 12,424 MWh under 50/35. These are modeled window means, not measured storage behavior. Equal-cost dispatch may be nonunique. The storage experiment is distinct from the common five-fuel comparison.
 
-### Observed diagnostic and metric dependence (Fig. 8)
-Observed bounds reduce equal-weight five-fuel NRMSE by 27.5–28.8% relative to climatology. Thermal equal-weight NRMSE decreases by 4.6–6.2%, remaining .220–.226. In contrast, thermal mean fuel RMSE in MW decreases by 54.4–60.5% in CISO and 11.1–14.0% in ERCO. Residual absolute errors remain 339–368 MW and 4086–4342 MW respectively. CISO solar has 112 and 186 negative observation hours in the two years; only diagnostic bounds are converted, by 4097 and 8412 MWh. Scaling worsens mean MW error in ERCO relative to hybrid despite improving equal-weight NRMSE. Artificial boundary supply increases with scaling relative to hybrid in all four region-year averages; this slack is not observed unserved energy.
+### Regional reversal (Figs. 5–7)
+The original six-fuel 2025 matched-window mean NRMSE changes from 0.270519 to 0.336120 in CISO and from 0.144107 to 0.121889 in ERCO. Scaling yields 0.296106 and 0.117228, respectively. Because these subsystems differ in fuel composition, we repeat the comparison using a common five-fuel model. Across the twelve year-setting means per BA, both hybrid and scaled contrasts relative to climatology retain the regional direction, although individual windows need not do so.
+
+Table: Common five-fuel mean capacity-weighted NRMSE (three windows and six settings per region-year).
+
+| Region-year | Climatology | Hybrid | Scaled | Observed constraint |
+|---|---:|---:|---:|---:|
+| CISO 2024 | 0.082106 | 0.167237 | 0.102315 | 0.016244 |
+| CISO 2025 | 0.070930 | 0.174966 | 0.114673 | 0.017333 |
+| ERCO 2024 | 0.149922 | 0.125482 | 0.127384 | 0.088530 |
+| ERCO 2025 | 0.146211 | 0.112591 | 0.113087 | 0.078949 |
+
+Hybrid profiles increase equal-weight NRMSE by 37.2% and 43.6% in CISO and reduce it by 6.1% and 12.7% in ERCO. Capacity-weighted changes are +103.7%, +146.7%, -16.3% and -23.0%, respectively. Mean fuel RMSE, MAE and coal-excluded scoring retain the aggregate reversal; weighted NRMSE and mean fuel RMSE are algebraically related, not independent evidence.
+
+### Transfer and metric-dependent error propagation
+Frozen 2024 amplitude coefficients for 2025 are 0.647334 (CISO solar), 2.403395 (CISO wind), 0.837253 (ERCO solar) and 0.951829 (ERCO wind). In 2025 CISO, profile NRMSE decreases from 0.178708 to 0.102247 for solar and from 0.368629 to 0.233787 for wind after scaling, but remains above climatology (0.043939 and 0.175832). ERCO solar improves from 0.071414 to 0.060725 while wind changes from 0.061663 to 0.062033. These are capacity-normalized profile errors, not D5 mean-generation-normalized errors. Scaling improves equal-weight dispatch NRMSE relative to hybrid in all four region-year means but worsens MW RMSE and MAE in both ERCO years. Artificial boundary supply also increases in all four means.
+
+| Region-year | Hybrid supply | Scaled supply |
+|---|---:|---:|
+| CISO 2024 | 6946.58 | 9604.35 |
+| CISO 2025 | 256.27 | 389.38 |
+| ERCO 2024 | 5877.51 | 19172.69 |
+| ERCO 2025 | 2391.73 | 3940.82 |
+
+Values are mean MWh per 168-hour scenario-window, not annual totals or measured unserved energy.
+
+### Outcome-informed diagnostic (Fig. 8)
+Observed renewable bounds reduce equal-weight five-fuel NRMSE by 27.5–28.8% relative to climatology. Thermal equal-weight NRMSE decreases by 4.6–6.2%, remaining 0.220–0.226. Thermal mean fuel RMSE in MW instead decreases by 54.4–60.5% in CISO and 11.1–14.0% in ERCO, with remaining errors of 339–368 MW and 4086–4342 MW. CISO solar observations include 112 and 186 negative hours in 2024 and 2025; converting only the diagnostic upper bounds to nonnegative values changes the bound by 4097 and 8412 MWh, while signed observations remain in targets and scoring. The diagnostic is not a forecast or a guaranteed error lower bound.
 
 ## Discussion
-The regional reversal is robust to scoring choices within the tested windows and model configurations, but cannot be generalized to all regions or hours. Profile discrepancies against net generation may reflect meteorology, curtailment, inventory scope or reporting conventions. The observed diagnostic is outcome-informed and does not isolate causal contributions or guarantee an error lower bound. Persistent thermal errors motivate improved operational representation, but the experiments do not identify which omitted constraints dominate. Equal-weight and MW-scale metrics answer different questions, especially for small-capacity fuels. Joint reporting of error and artificial boundary slack is essential because lower error need not imply lower slack. The simplified conditional model cannot establish independent forecasting skill, market outcomes, reliability or national full-grid validity.
+
+### Physical fidelity versus reconstruction accuracy
+The regional reversal persists under harmonized fuel composition, alternative thermal assumptions and scoring choices at the region-year level. This supports a bounded conclusion: more physically detailed renewable inputs need not improve conditional dispatch reconstruction. The comparison does not isolate meteorological error from curtailment, inventory scope, reporting conventions or omitted operational constraints. The D5 same-covered-fleet comparison still uses BA-level net generation as reference. Accordingly, profile error is not a direct measure of meteorological fidelity.
+
+### Calibration and objective dependence
+Amplitude correction can reduce systematic profile discrepancies while changing the feasible dispatch set. The observed metric dependence and increased boundary supply demonstrate that an improvement in equal-weight error does not imply improvement in absolute MW error or boundary consistency. Small-capacity fuels can have disproportionate influence on equal-weight normalized metrics. Both normalized and absolute errors should be reported alongside boundary slack. The retrospective transfer is not independent forecasting validation; the 2024 climatology also includes evaluated hours.
+
+### Structural uncertainty
+The outcome-informed renewable constraint provides a diagnostic of reconstruction under a different feasible set, not causal decomposition of renewable and thermal errors. Residual thermal errors motivate richer operational models but do not identify which omitted constraints dominate. The separate storage experiment illustrates sensitivity to hypothetical marginal-cost ordering, not actual storage dispatch or market behavior.
+
+### Limitations and implications
+Only two BAs enter the harmonized dispatch comparison, with three matched weeks per year and six sensitivity settings per window. These settings are not independent replicates; results are descriptive and cannot establish population-level significance or nationwide generalization. Annual nameplate stock is not hourly availability. The target is contemporaneous observed five-fuel generation, not independent demand; the single-bus LP omits transmission, commitment and ramp constraints. Artificial slack is not observed unserved energy. Future work should use independently held-out periods, additional regions, plant-level availability and curtailment information, and network-constrained dispatch. No additional optimization is needed to support the bounded claims presented here.
 
 ## Conclusion
 Physical renewable inputs improve conditional reconstruction in ERCO but worsen it in CISO in the tested matched windows. Historical amplitude correction is metric-dependent, and observed renewable constraints leave residual thermal errors. Data screening, region-specific profile evaluation, structural sensitivity and multiple scoring metrics should accompany interpretation of weather-informed dispatch.
