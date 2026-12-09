@@ -1,0 +1,100 @@
+name: Paper A1 D20 final figure bundle
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/paper-a1-d20-final-figure-bundle.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48353325071
+          name: d20-revised-priority-figures
+          path: inputs/priority
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48359000822
+          name: d20-figure-mw-companion
+          path: inputs/companion
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48362209064
+          name: d20-remaining-figures
+          path: inputs/remaining
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47692222738
+          name: d17-eight-figure-archive
+          path: frozen
+      - run: |
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image,ImageOps,ImageDraw
+          import fitz,hashlib,json,csv,shutil,xml.etree.ElementTree as ET
+          out=Path('bundle');out.mkdir()
+          stems=['fig1_framework','fig2_data_gate','fig3_erco_weather','fig4_storage_cost','fig5_regional_reversal','fig6_profile_transfer','fig7_structural_robustness','fig8_observed_diagnostic','fig8_mw_companion']
+          runs={'priority':48353325071,'companion':48359000822,'remaining':48362209064}
+          manifest=[];audit=[];source_checks=[]
+          def copy(p,dst,run):
+              assert not dst.exists()
+              shutil.copyfile(p,dst)
+              manifest.append([dst.name,run,dst.stat().st_size,hashlib.sha256(dst.read_bytes()).hexdigest()])
+          for folder,run in runs.items():
+              for p in sorted((Path('inputs')/folder).iterdir()):
+                  if p.suffix not in ['.png','.pdf','.svg','.csv','.json']:continue
+                  name= p.name
+                  if name=='provenance.json':name=folder+'_provenance.json'
+                  if p.stem=='fig8_mw_companion':name='figS1_mw_companion'+p.suffix
+                  if p.suffix=='.csv' and folder!='companion':
+                      q,=Path('frozen').rglob(p.name)
+                      assert q.read_bytes()==p.read_bytes(),p.name
+                      source_checks.append(p.name)
+                  copy(p,out/name,run)
+          assert len(source_checks)==7
+          stems[-1]='figS1_mw_companion'
+          for ext in ['png','pdf','svg']:
+              assert {p.stem for p in out.glob('*.'+ext)}==set(stems)
+          sheet=Image.new('RGB',(1800,3*680),'white');draw=ImageDraw.Draw(sheet)
+          for i,s in enumerate(stems):
+              with Image.open(out/(s+'.png')) as im:
+                  im.verify()
+              with Image.open(out/(s+'.png')) as im:
+                  dims=im.size
+                  thumb=ImageOps.contain(im.convert('RGB'),(590,640))
+                  x=(i%3)*600;y=(i//3)*680
+                  sheet.paste(thumb,(x+(600-thumb.width)//2,y+30))
+                  draw.text((x+10,y+8),s,fill='black')
+              ET.parse(out/(s+'.svg'))
+              with fitz.open(out/(s+'.pdf')) as doc:
+                  assert len(doc)==1
+                  page=doc[0]
+                  spans=[s for b in page.get_text('dict')['blocks'] if 'lines' in b for l in b['lines'] for s in l['spans'] if s['text'].strip()]
+                  assert spans
+                  outside=[s['text'] for s in spans if not (page.rect+(-1,-1,1,1)).contains(fitz.Rect(s['bbox']))]
+                  audit.append({'figure':s,'png_pixels':dims,'pdf_points':[page.rect.width,page.rect.height],'minimum_text_pt':min(s['size'] for s in spans),'fonts':sorted(set(s['font'] for s in spans)),'text_outside_page':outside})
+          sheet.save(out/'contact_sheet.png')
+          (out/'vector_audit.json').write_text(json.dumps(audit,indent=2))
+          (out/'bundle_provenance.json').write_text(json.dumps({'source_runs':runs,'frozen_csv_byte_matches':source_checks,'figure_count':9,'new_lp':0,'visual_review':'pending','vector_audit':'text bounds and font sizes only'},indent=2))
+          for name in ['contact_sheet.png','vector_audit.json','bundle_provenance.json']:
+              p=out/name;manifest.append([name,'bundle',p.stat().st_size,hashlib.sha256(p.read_bytes()).hexdigest()])
+          with (out/'SHA256_manifest.csv').open('w',newline='') as f:
+              w=csv.writer(f);w.writerow(['file','source_run','bytes','sha256']);w.writerows(manifest)
+          print(json.dumps(audit,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d20-final-publication-figures
+          path: bundle/
+          if-no-files-found: error
