@@ -1,0 +1,73 @@
+name: Paper A1 D20 MW companion
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/paper-a1-d20-figure-mw-companion.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  companion:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas==2.2.3 numpy==2.1.3 matplotlib==3.10.0
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47692193009
+          path: metrics
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48353325071
+          name: d20-revised-priority-figures
+          path: revised
+      - run: |
+          python - <<'PY'
+          import pandas as pd,numpy as np
+          import matplotlib
+          matplotlib.use('Agg')
+          import matplotlib.pyplot as plt
+          from pathlib import Path
+          import hashlib,json
+          out=Path('companion');out.mkdir()
+          p,=Path('metrics').rglob('summary.csv')
+          d=pd.read_csv(p)
+          assert d.admitted.eq(False).all()
+          a=d[d.group.isin(['renewable','thermal'])].copy()
+          assert len(a)==32 and not a.duplicated(['ba','year','group','model']).any()
+          assert np.isfinite(a.mean_rmse_mw).all()
+          g=pd.read_csv('revised/group_summary.csv')
+          for _,r in a.iterrows():
+              z=g[(g.ba==r.ba)&(g.year==r.year)&(g.group==r.group)]
+              assert len(z)==1 and abs(z.iloc[0][r.model]-r.equal_nrmse)<1e-10
+          s=pd.read_csv('revised/fig7_structural_robustness.csv')
+          expected=[(v,o) for v in [.70,.85,1.] for o in ['coal_first','gas_first']]
+          for _,z in s.groupby(['ba','year']):
+              assert list(z.sort_values(['availability','order'])[['availability','order']].itertuples(index=False,name=None))==expected
+          plt.rcParams.update({'font.size':9,'axes.spines.top':False,'axes.spines.right':False,'pdf.fonttype':42,'svg.fonttype':'none'})
+          fig,axs=plt.subplots(1,2,figsize=(8,4),sharey=True)
+          keys=[('CISO',2024),('CISO',2025),('ERCO',2024),('ERCO',2025)]
+          for ax,group in zip(axs,['renewable','thermal']):
+              for i,(m,c,label) in enumerate(zip(['climatology','hybrid','scaled','observed'],['#969696','#B65A36','#26759A','#408B72'],['Climatology','Physical','Scaled','Observed constraint'])):
+                  z=a[(a.group==group)&(a.model==m)].set_index(['ba','year']).loc[keys]
+                  ax.bar(np.arange(4)+(i-1.5)*.19,z.mean_rmse_mw,width=.19,color=c,label=label)
+              ax.set_xticks(range(4),['CISO 24','CISO 25','ERCO 24','ERCO 25'],rotation=30)
+              ax.set_title(group.capitalize())
+          axs[0].set_ylabel('Mean fuel-level RMSE (MW)')
+          h,l=axs[0].get_legend_handles_labels()
+          fig.legend(h,l,loc='upper center',bbox_to_anchor=(.5,1.02),ncol=4,frameon=False,fontsize=8)
+          fig.subplots_adjust(top=.80,bottom=.23,wspace=.30)
+          fig.text(.5,.02,'Observed constraint is an outcome-informed diagnostic, not a forecast.',ha='center',fontsize=8)
+          for ext in ['png','pdf','svg']:fig.savefig(out/('fig8_mw_companion.'+ext),dpi=300,bbox_inches='tight')
+          a.to_csv(out/'fig8_mw_companion.csv',index=False)
+          (out/'provenance.json').write_text(json.dumps({'metric_run':47692193009,'source_sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'figure7_order_verified':True,'equal_nrmse_crosscheck':True,'new_lp':0},indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d20-figure-mw-companion
+          path: companion/
+          if-no-files-found: error
