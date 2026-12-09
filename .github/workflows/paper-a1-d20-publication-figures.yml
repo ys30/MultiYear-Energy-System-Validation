@@ -1,0 +1,113 @@
+name: Paper A1 D20 publication figures
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/paper-a1-d20-publication-figures.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  figures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas==2.2.3 numpy==2.1.3 matplotlib==3.10.0 pillow
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47692222738
+          name: d17-eight-figure-archive
+          path: frozen
+      - run: |
+          python - <<'PY'
+          import matplotlib
+          matplotlib.use('Agg')
+          import matplotlib.pyplot as plt
+          from matplotlib.colors import ListedColormap
+          from matplotlib.patches import Patch
+          import pandas as pd,numpy as np
+          from pathlib import Path
+          import hashlib,json,shutil
+          from PIL import Image
+          root=Path('frozen');out=Path('revised');out.mkdir()
+          plt.rcParams.update({'font.size':9,'axes.spines.top':False,'axes.spines.right':False,'pdf.fonttype':42,'svg.fonttype':'none'})
+          sources={}
+          def read(name,n):
+              p,=root.rglob(name)
+              d=pd.read_csv(p);assert len(d)==n
+              sources[name]=hashlib.sha256(p.read_bytes()).hexdigest()
+              shutil.copyfile(p,out/name)
+              return d
+          def save(fig,name):
+              for ext in ['pdf','svg','png']:
+                  fig.savefig(out/(name+'.'+ext),dpi=300,bbox_inches='tight')
+              plt.close(fig)
+          def legend(fig,ax,ncol=4):
+              h,l=ax.get_legend_handles_labels()
+              fig.legend(h,l,loc='upper center',bbox_to_anchor=(.5,1.02),ncol=ncol,frameon=False,fontsize=8)
+              fig.subplots_adjust(top=.80,bottom=.23,wspace=.30)
+          g=read('fig2_data_gate.csv',49)
+          states={'not_reported':0,'blocked':1,'strict_candidate':2}
+          status=next(c for c in g if set(g[c].dropna().astype(str))==set(states))
+          assert g[status].value_counts().to_dict()=={'strict_candidate':24,'blocked':17,'not_reported':8}
+          a=g.assign(code=g[status].map(states)).pivot(index='ba',columns='fueltype',values='code').reindex(columns=['COL','NG','NUC','OIL','SUN','WAT','WND'])
+          fig,ax=plt.subplots(figsize=(7.2,3.6))
+          colors=['#D9D9D9','#B45B38','#236B91']
+          ax.imshow(a,cmap=ListedColormap(colors),vmin=-.5,vmax=2.5,aspect='auto')
+          ax.set_xticks(range(7),a.columns);ax.set_yticks(range(7),a.index)
+          for i in range(7):
+              for j in range(7):
+                  k=int(a.iloc[i,j]);ax.text(j,i,['—','×','✓'][k],ha='center',va='center',color='black' if k==0 else 'white')
+          ax.legend(handles=[Patch(color=c,label=s) for c,s in zip(colors,['No joined screen record (8)','Blocked (17)','Strict candidate (24)'])],loc='upper center',bbox_to_anchor=(.5,-.12),ncol=3,frameon=False,fontsize=8)
+          save(fig,'fig2_data_gate')
+          a=read('fig4_storage_cost.csv',16)
+          cost=next(c for c in a if set(a[c].dropna().astype(str))=={'S0','S1','S2','S3'})
+          duration=next(c for c in a if set(a[c].dropna().astype(str))=={'0','2','4','8'})
+          discharge=next(c for c in ['discharge_mwh','mean_discharge_mwh','storage_discharge_mwh'] if c in a)
+          error=next(c for c in ['nrmse','mean_nrmse','fuel_nrmse'] if c in a)
+          fig,axs=plt.subplots(1,2,figsize=(8,4))
+          for k,c,ls,m,label in zip(['S0','S1','S2','S3'],['#236B91','#B45B38','#427F70','#D6A14B'],['-','-','--',':'],['o','o','x','s'],['S0: 35/50','S1: 40/45','S2: 45/45','S3: 50/35']):
+              z=a[a[cost].eq(k)].sort_values(duration)
+              for ax,col in zip(axs,[discharge,error]):
+                  ax.plot(z[duration],z[col],linestyle=ls,marker=m,label=label,color=c,markerfacecolor='none')
+          for ax in axs: ax.set_xlabel('Storage duration (h)');ax.set_xticks([0,2,4,8])
+          axs[0].set_ylabel('Mean discharge (MWh/window)');axs[1].set_ylabel('Mean capacity-normalized RMSE')
+          legend(fig,axs[0]);fig.text(.5,.04,'Coal/gas marginal costs (USD/MWh); coincident values are not offset.',ha='center',fontsize=8)
+          save(fig,'fig4_storage_cost')
+          a=read('fig7_structural_robustness.csv',24)
+          fig,axs=plt.subplots(1,2,figsize=(8,4),sharey=True)
+          for ax,y in zip(axs,[2024,2025]):
+              for ba,c in [('CISO','#B45B38'),('ERCO','#236B91')]:
+                  g=a[a.ba.eq(ba)&a.year.eq(y)].sort_values(['availability','order'])
+                  assert len(g)==6
+                  ax.plot(range(6),g.physical_delta,'o-',color=c,label=ba+' physical')
+                  ax.plot(range(6),g.scaled_delta,'s--',color=c,label=ba+' scaled')
+              ax.axhline(0,color='black',lw=.7);ax.set_title(str(y))
+              ax.set_xticks(range(6),['70 C','70 G','85 C','85 G','100 C','100 G'],rotation=40)
+              ax.set_xlabel('Thermal availability (%) / priority')
+          axs[0].set_ylabel('Change in mean normalized RMSE')
+          legend(fig,axs[0]);fig.text(.5,.02,'C: coal-first; G: gas-first. Three matched windows per year.',ha='center',fontsize=8)
+          save(fig,'fig7_structural_robustness')
+          a=read('group_summary.csv',8)
+          fig,axs=plt.subplots(1,2,figsize=(8,4),sharey=True)
+          for ax,group in zip(axs,['renewable','thermal']):
+              z=a[a.group.eq(group)].set_index(['ba','year']).loc[[('CISO',2024),('CISO',2025),('ERCO',2024),('ERCO',2025)]]
+              for i,(m,c,label) in enumerate(zip(['climatology','hybrid','scaled','observed'],['#969696','#B65A36','#26759A','#408B72'],['Climatology','Physical','Scaled','Observed constraint'])):
+                  ax.bar(np.arange(4)+(i-1.5)*.19,z[m],width=.19,label=label,color=c)
+              ax.set_xticks(range(4),['CISO 24','CISO 25','ERCO 24','ERCO 25'],rotation=30);ax.set_title(group.capitalize())
+          axs[0].set_ylabel('Mean capacity-normalized RMSE')
+          legend(fig,axs[0]);fig.text(.5,.02,'Observed constraint is an outcome-informed diagnostic, not a forecast.',ha='center',fontsize=8)
+          save(fig,'fig8_observed_diagnostic')
+          for name,digest in sources.items():assert hashlib.sha256((out/name).read_bytes()).hexdigest()==digest
+          for ext in ['png','pdf','svg']:assert len(list(out.glob('*.'+ext)))==4
+          for p in out.glob('*.png'):
+              with Image.open(p) as im:im.verify()
+          (out/'provenance.json').write_text(json.dumps({'source_run':47692222738,'source_csv_sha256':sources,'new_lp':0,'visual_review':'pending','admitted':False},indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d20-revised-priority-figures
+          path: revised/
+          if-no-files-found: error
