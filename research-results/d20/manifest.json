@@ -1,0 +1,229 @@
+{
+  "scope": "Selected frozen research outputs, not a complete raw-input archive",
+  "source_commit": "a857d0a3edccea1ae1844043a45596c8d77c9d4e",
+  "new_lp": 0,
+  "artifacts": [
+    {
+      "run_id": 47592483665,
+      "artifact_id": 15963398508,
+      "file": "d13-common-dispatch.zip",
+      "sha256": "7f7b1af419acb263d8682146fe8d06fc32eb1af194b702c3e7f04d64d92f26d9",
+      "bytes": 1187745,
+      "members": [
+        "metrics.csv",
+        "paired.csv",
+        "hourly.csv"
+      ]
+    },
+    {
+      "run_id": 47674884382,
+      "artifact_id": 15998761567,
+      "file": "d16-observed-dispatch.zip",
+      "sha256": "5f70e27860e91642937c04c383919d20ad818e308adf6cf6d4267ac14bfe5798",
+      "bytes": 182358,
+      "members": [
+        "hourly.csv",
+        "metrics.csv",
+        "profile_audit.csv"
+      ]
+    },
+    {
+      "run_id": 47692193009,
+      "artifact_id": 16004604830,
+      "file": "d17-metric-audit.zip",
+      "sha256": "1b0eddc6e487e8789635cc95ae525f84f5b9156d9cf0ffed071e050b7b23765e",
+      "bytes": 47959,
+      "members": [
+        "contrasts.csv",
+        "summary.csv",
+        "window_metrics.csv"
+      ]
+    },
+    {
+      "run_id": 47555088334,
+      "artifact_id": 15946394792,
+      "file": "d13-stock-gate.zip",
+      "sha256": "0b5fcf4b14e0e594244f76dca51b150f043cc013c4f98f53db9820cbd616b4a4",
+      "bytes": 15777,
+      "members": [
+        "gate/annual_target_screen.csv",
+        "gate/coverage_threshold_sensitivity.csv",
+        "gate/paired_target_screen.csv",
+        "gate/regional_matrix.csv",
+        "gate/training_only_diagnostics.csv",
+        "missingness/fuel_missingness.csv",
+        "missingness/fuel_patterns.csv",
+        "stock/fuel_mapping_audit.csv",
+        "stock/stock_classes.csv",
+        "stock/stock_fuel_diagnostics.csv"
+      ]
+    },
+    {
+      "run_id": 46208957269,
+      "artifact_id": 15288674930,
+      "file": "national-stock-baseline.zip",
+      "sha256": "160d4817d889a36c09a7bb25bc945fc4f0730f9a8210dcc97945f9deed9d54e3",
+      "bytes": 1072187,
+      "members": [
+        "capacity_schema_probe.json",
+        "e2_b2_candidate_manifest.json",
+        "e2_b1_baseline_decision.json",
+        "e2_b2_candidate_summary.json",
+        "e2_b2_first_review_packet.csv",
+        "e2_b2_first_review_packet_manifest.json",
+        "e2_b2_official_exact_key_comparison.json",
+        "e2_b2_official_generator_rows.csv",
+        "e2_b2_official_rows_manifest.json",
+        "e2_b2_plant_review_index.csv",
+        "e2_b2_plant_review_index_manifest.json",
+        "e2_b2_same_plant_candidates.csv",
+        "e2_blinded_review_queue.csv",
+        "e2_evidence_collection_instructions.json",
+        "e2_official_eia860_archive_audit.json",
+        "e2_official_evidence_collection.csv",
+        "e2_pudl_entity_schema_probe.json",
+        "e2_review_priority.csv",
+        "e2_review_queue_manifest.json",
+        "e3_existing_cohort.csv",
+        "e3_op_stock_accounting.csv",
+        "e3_op_stock_by_state.csv",
+        "e3_op_stock_by_state_technology.csv",
+        "e3_op_stock_by_technology.csv",
+        "e3_priority_queue.csv",
+        "e3_status_scope_sensitivity.csv",
+        "e4_ba_admission.json",
+        "e4_capacity_scenarios.csv",
+        "e4_demand_AZPS_2024.csv",
+        "e4_demand_AZPS_2025.csv",
+        "e4_demand_CISO_2024.csv",
+        "e4_demand_CISO_2025.csv",
+        "e4_demand_ERCO_2024.csv",
+        "e4_demand_ERCO_2025.csv",
+        "e4_demand_IPCO_2024.csv",
+        "e4_demand_IPCO_2025.csv",
+        "e4_demand_PACW_2024.csv",
+        "e4_demand_PACW_2025.csv",
+        "e4_demand_PNM_2024.csv",
+        "e4_demand_PNM_2025.csv",
+        "e4_demand_PSCO_2024.csv",
+        "e4_demand_PSCO_2025.csv",
+        "e4_demand_admission.json",
+        "e4_op_stock_by_ba_technology.csv",
+        "e4_pilot_capacity_differences.csv",
+        "e4_synthetic_dispatch_smoke.csv",
+        "e4_synthetic_dispatch_storage.csv",
+        "national_exact_key_baseline.csv",
+        "national_exact_key_baseline.json",
+        "unmatched_capacity_by_status.csv",
+        "unmatched_capacity_by_status.json",
+        "unmatched_capacity_by_technology.csv",
+        "unmatched_capacity_by_technology.json",
+        "unmatched_capacity_summary.json",
+        "unmatched_existing_by_status_code.csv",
+        "unmatched_plant_context.csv",
+        "unmatched_existing_by_status_code.json",
+        "unmatched_plant_context.json"
+      ]
+    },
+    {
+      "run_id": 47489704562,
+      "artifact_id": 15919697615,
+      "file": "d12-frozen-evaluation.zip",
+      "sha256": "5c35f6318c5ffd53105393b58d81a07e7e352e4ac117abbdce93c53e8f71cef9",
+      "bytes": 30590,
+      "members": [
+        "leave_one_window_out.csv",
+        "paired_cost.csv",
+        "summary.csv"
+      ]
+    },
+    {
+      "run_id": 47493858960,
+      "artifact_id": 15920694924,
+      "file": "d12-robustness-summary.zip",
+      "sha256": "429b1d502b8141db7436218e89163fd0a5675f59788a03a4fe2e3748eaf1d6c4",
+      "bytes": 657,
+      "members": [
+        "d12_loo_ranges.csv"
+      ]
+    },
+    {
+      "run_id": 47169526470,
+      "artifact_id": 15757069284,
+      "file": "d9-frozen-evaluation.zip",
+      "sha256": "1a022b994d7c6a9cb6cc12bf1c39a8fb05a62a7bdf8fc02bb2901f051d46b87d",
+      "bytes": 22373,
+      "members": [
+        "factorial/boundary_metrics.csv",
+        "factorial/fuel_metrics.csv",
+        "factorial/factorial_effects.csv",
+        "robustness/dispatch_interactions.csv",
+        "robustness/hourly_interactions.csv",
+        "robustness/leave_one_window_out.csv"
+      ]
+    },
+    {
+      "run_id": 47590899485,
+      "artifact_id": 15962422282,
+      "file": "d13-profile-transfer.zip",
+      "sha256": "30e22ddf37d49cdfbbebc82a35993f36de54e13c459a294e54c99e6c5c4c74ee",
+      "bytes": 119141,
+      "members": [
+        "frozen_parameters.csv",
+        "transfer_hourly.csv",
+        "transfer_metrics.csv"
+      ]
+    },
+    {
+      "run_id": 48368103178,
+      "artifact_id": 16315877123,
+      "file": "d20-final-figures.zip",
+      "sha256": "1bcc99a3dc1a9b500f966c3c534658a15d5a0af85f32e1640f2cc34ea3fe3a3d",
+      "bytes": 1611729,
+      "members": [
+        "SHA256_manifest.csv",
+        "bundle_provenance.json",
+        "companion_provenance.json",
+        "contact_sheet.png",
+        "fig1_framework.pdf",
+        "fig1_framework.png",
+        "fig1_framework.svg",
+        "fig2_data_gate.csv",
+        "fig2_data_gate.pdf",
+        "fig2_data_gate.png",
+        "fig2_data_gate.svg",
+        "fig3_erco_weather.csv",
+        "fig3_erco_weather.pdf",
+        "fig3_erco_weather.png",
+        "fig3_erco_weather.svg",
+        "fig4_storage_cost.csv",
+        "fig4_storage_cost.pdf",
+        "fig4_storage_cost.png",
+        "fig4_storage_cost.svg",
+        "fig5_regional_reversal.csv",
+        "fig5_regional_reversal.pdf",
+        "fig5_regional_reversal.png",
+        "fig5_regional_reversal.svg",
+        "fig6_profile_transfer.csv",
+        "fig6_profile_transfer.pdf",
+        "fig6_profile_transfer.svg",
+        "fig7_structural_robustness.csv",
+        "fig6_profile_transfer.png",
+        "fig7_structural_robustness.pdf",
+        "fig7_structural_robustness.png",
+        "fig8_observed_diagnostic.pdf",
+        "fig7_structural_robustness.svg",
+        "fig8_observed_diagnostic.png",
+        "fig8_observed_diagnostic.svg",
+        "figS1_mw_companion.csv",
+        "figS1_mw_companion.pdf",
+        "figS1_mw_companion.png",
+        "figS1_mw_companion.svg",
+        "group_summary.csv",
+        "priority_provenance.json",
+        "remaining_provenance.json",
+        "vector_audit.json"
+      ]
+    }
+  ]
+}
