@@ -1,0 +1,76 @@
+name: Paper A1 D20 research archive
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/pudl-coverage-diagnostics-20261116]
+    paths: ['.github/workflows/paper-a1-d20-research-archive.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: paper-a1-research-archive
+  cancel-in-progress: false
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download and verify original research artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/a1-archive
+          python - <<'PY'
+          import hashlib,json,os,subprocess,zipfile
+          from pathlib import Path
+          rows=[
+            (47592483665,15963398508,'d13-common-dispatch','7f7b1af419acb263d8682146fe8d06fc32eb1af194b702c3e7f04d64d92f26d9'),
+            (47674884382,15998761567,'d16-observed-dispatch','5f70e27860e91642937c04c383919d20ad818e308adf6cf6d4267ac14bfe5798'),
+            (47692193009,16004604830,'d17-metric-audit','1b0eddc6e487e8789635cc95ae525f84f5b9156d9cf0ffed071e050b7b23765e'),
+            (47555088334,15946394792,'d13-stock-gate','0b5fcf4b14e0e594244f76dca51b150f043cc013c4f98f53db9820cbd616b4a4'),
+            (46208957269,15288674930,'national-stock-baseline','160d4817d889a36c09a7bb25bc945fc4f0730f9a8210dcc97945f9deed9d54e3'),
+            (47489704562,15919697615,'d12-frozen-evaluation','5c35f6318c5ffd53105393b58d81a07e7e352e4ac117abbdce93c53e8f71cef9'),
+            (47493858960,15920694924,'d12-robustness-summary','429b1d502b8141db7436218e89163fd0a5675f59788a03a4fe2e3748eaf1d6c4'),
+            (47169526470,15757069284,'d9-frozen-evaluation','1a022b994d7c6a9cb6cc12bf1c39a8fb05a62a7bdf8fc02bb2901f051d46b87d'),
+            (47590899485,15962422282,'d13-profile-transfer','30e22ddf37d49cdfbbebc82a35993f36de54e13c459a294e54c99e6c5c4c74ee'),
+            (48368103178,16315877123,'d20-final-figures','1bcc99a3dc1a9b500f966c3c534658a15d5a0af85f32e1640f2cc34ea3fe3a3d')]
+          root=Path('/tmp/a1-archive')
+          manifest=[]
+          for run,aid,name,digest in rows:
+              p=root/(name+'.zip')
+              with p.open('wb') as f:
+                  subprocess.run(['gh','api',f'repos/{os.environ["GITHUB_REPOSITORY"]}/actions/artifacts/{aid}/zip'],stdout=f,check=True)
+              assert hashlib.sha256(p.read_bytes()).hexdigest()==digest,name
+              with zipfile.ZipFile(p) as z:
+                  assert z.testzip() is None
+                  members=z.namelist()
+              manifest.append(dict(run_id=run,artifact_id=aid,file=p.name,sha256=digest,bytes=p.stat().st_size,members=members))
+          (root/'manifest.json').write_text(json.dumps({'scope':'Selected frozen research outputs, not a complete raw-input archive','source_commit':os.environ['GITHUB_SHA'],'new_lp':0,'artifacts':manifest},indent=2))
+          print('Verified',len(manifest),'original ZIP archives')
+          PY
+      - name: Preserve on dedicated research archive branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch=archive/paper-a1-frozen-results
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch origin "$branch"
+            git switch -c "$branch" FETCH_HEAD
+          else
+            git switch --orphan "$branch"
+          fi
+          mkdir -p research-results/d20
+          cp /tmp/a1-archive/* research-results/d20/
+          git add research-results/d20
+          if ! git diff --cached --quiet; then
+            git commit -m "Preserve verified Paper A1 research results D20"
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          git rev-parse HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d20-research-archive
+          path: /tmp/a1-archive/
+          if-no-files-found: error
