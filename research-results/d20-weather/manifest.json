@@ -1,0 +1,172 @@
+{
+  "scope": "Eight selected monthly extracts and resource parameter evidence, not full ERA5 or PUDL archives",
+  "source_commit": "c0fab9c4b954dba18d0a1ceb64a85aa1ce367f05",
+  "raw_weather_rows": 3556560,
+  "artifacts": [
+    {
+      "run_id": 45872037214,
+      "artifact_id": 15144071079,
+      "file": "weather-2025-02.zip",
+      "sha256": "6f1afb14154179729dc86e1dc416a80b6a6231339edec50a9db1439cc2f2bb20",
+      "bytes": 9605643,
+      "members": [
+        "batch_manifest.json",
+        "raw_weather.csv"
+      ],
+      "raw_weather_sha256": "70f2cb0de1fa7a2b61e734a7db130bf8eae1d974b6ffa5967e9ed38ff440ee51",
+      "raw_weather_rows": 430080
+    },
+    {
+      "run_id": 45872037214,
+      "artifact_id": 15142849434,
+      "file": "weather-2024-02.zip",
+      "sha256": "364dee3d56faacde34e18c69aafd4d7208f57a9597ac49e8e08215c5fa128de8",
+      "bytes": 9184882,
+      "members": [
+        "batch_manifest.json",
+        "raw_weather.csv"
+      ],
+      "raw_weather_sha256": "7414290b0130586306ae2ca38ec01292349ec8557b7ac09e53909e4c5b3c2245",
+      "raw_weather_rows": 410640
+    },
+    {
+      "run_id": 45877926960,
+      "artifact_id": 15147162766,
+      "file": "weather-2025-05.zip",
+      "sha256": "03f8b393dd9796978547afec00847706c25525dc4d8fc068a6a82a5fdf7d0d9b",
+      "bytes": 10902737,
+      "members": [
+        "batch_manifest.json",
+        "raw_weather.csv"
+      ],
+      "raw_weather_sha256": "bc79be593c731ebc6a66a2b1b7c1a3cec1f10f3f1f1519e7fa59955604feae66",
+      "raw_weather_rows": 476160
+    },
+    {
+      "run_id": 45877926960,
+      "artifact_id": 15146278428,
+      "file": "weather-2024-05.zip",
+      "sha256": "1955d231202b4c0a76e7afb0db350c087e0e8d79563dcf4428f0071a62bb7707",
+      "bytes": 10076553,
+      "members": [
+        "batch_manifest.json",
+        "raw_weather.csv"
+      ],
+      "raw_weather_sha256": "e1f36c8830671f37b9028b522707af0462bc5602cfd7a0366d6d9cf3b41dd552",
+      "raw_weather_rows": 438960
+    },
+    {
+      "run_id": 45891450354,
+      "artifact_id": 15153440818,
+      "file": "weather-2025-08.zip",
+      "sha256": "8be1e2a2d0329b94240548ef076639de560a623f56acabab6c1fbaa182a8aa61",
+      "bytes": 10784021,
+      "members": [
+        "batch_manifest.json",
+        "raw_weather.csv"
+      ],
+      "raw_weather_sha256": "0d7cd81307094aff51acf9c0c08671d6fceceb0a7b56efd2aed80282b176d938",
+      "raw_weather_rows": 476160
+    },
+    {
+      "run_id": 45891450354,
+      "artifact_id": 15151578941,
+      "file": "weather-2024-08.zip",
+      "sha256": "a099bafe8783b05c360529073c164099b1c5f2cbc88bf6321ed992a124d30084",
+      "bytes": 9970593,
+      "members": [
+        "batch_manifest.json",
+        "raw_weather.csv"
+      ],
+      "raw_weather_sha256": "792c41eb550de8ea0e1ef4f50a995cca30e6d22c1ea89e970b92f0283ac2cef6",
+      "raw_weather_rows": 438960
+    },
+    {
+      "run_id": 45895515819,
+      "artifact_id": 15154233277,
+      "file": "weather-2024-11.zip",
+      "sha256": "57776c1e9eb65941e0b20372709d8808a55e31a381230a5b1fde0c103cbfbed9",
+      "bytes": 9462638,
+      "members": [
+        "batch_manifest.json",
+        "raw_weather.csv"
+      ],
+      "raw_weather_sha256": "54a9bc56222dcee2b6a18ac81cec4de003c6c67923564f5eaf28f60452997230",
+      "raw_weather_rows": 424800
+    },
+    {
+      "run_id": 45895515819,
+      "artifact_id": 15153853811,
+      "file": "weather-2025-11.zip",
+      "sha256": "150d6ed1931b379956c8c55607ca47760253299263a541794d3ae008a193c6b5",
+      "bytes": 10219874,
+      "members": [
+        "batch_manifest.json",
+        "raw_weather.csv"
+      ],
+      "raw_weather_sha256": "103e6370d024451b3acd8b3b21d39f831284d775eb9f035f08ee57f84e3c7b46",
+      "raw_weather_rows": 460800
+    },
+    {
+      "run_id": 45900246129,
+      "artifact_id": 15156328055,
+      "file": "wind-parameter-coverage.zip",
+      "sha256": "b8e641dcf1b2cac52afa9707da4a76feb4e972d165651e295eab914e2a76737f",
+      "bytes": 80924,
+      "members": [
+        "coverage.json",
+        "exact_key_audit.csv",
+        "official_op.csv"
+      ]
+    },
+    {
+      "run_id": 48108272093,
+      "artifact_id": 16190565587,
+      "file": "arco-metadata.zip",
+      "sha256": "d777041be3f743cdc0fe81caefdd93481ceed68164fd885b5cad5199044696c0",
+      "bytes": 31063,
+      "members": [
+        "daylight.csv",
+        "diagnostic.json",
+        "metadata.json"
+      ]
+    },
+    {
+      "run_id": 45927018386,
+      "artifact_id": 15167217412,
+      "file": "representative-wind-curves.zip",
+      "sha256": "ad082dfc4ef02ffe471c8ec6f93f7b27d551fb46f5e154e72c5e80a7a4622c20",
+      "bytes": 14112,
+      "members": [
+        "assignments.csv",
+        "catalog.json",
+        "coverage.json"
+      ]
+    },
+    {
+      "run_id": 45856946706,
+      "artifact_id": 15135419975,
+      "file": "resource-weights.zip",
+      "sha256": "03296240661bac2fe6d479a1285a221bcc6c6383b6df0e4c043d6c861f56f356",
+      "bytes": 60473,
+      "members": [
+        "renewable_plant_coordinates.csv",
+        "resource_weight_coverage.json",
+        "resource_grid_weights.csv",
+        "schema.json"
+      ]
+    },
+    {
+      "run_id": 45918955124,
+      "artifact_id": 15164552467,
+      "file": "solar-parameter-coverage.zip",
+      "sha256": "e567233ebae826892802ad8c738f7bd5f4cc29927ca7dd7b6e6e457b1c0d6e1b",
+      "bytes": 68185,
+      "members": [
+        "coverage.json",
+        "exact_key_audit.csv"
+      ]
+    }
+  ],
+  "new_lp": 0
+}
