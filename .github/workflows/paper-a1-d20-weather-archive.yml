@@ -1,0 +1,77 @@
+name: Paper A1 D20 weather archive
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/pudl-coverage-diagnostics-20261116]
+    paths: ['.github/workflows/paper-a1-d20-weather-archive.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: paper-a1-research-archive
+  cancel-in-progress: false
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify selected original input artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/a1-weather
+          python - <<'PY'
+          import hashlib,json,os,subprocess,zipfile,csv,io
+          from pathlib import Path
+          rows=json.loads('[[45872037214,15144071079,"weather-2025-02","6f1afb14154179729dc86e1dc416a80b6a6231339edec50a9db1439cc2f2bb20"],[45872037214,15142849434,"weather-2024-02","364dee3d56faacde34e18c69aafd4d7208f57a9597ac49e8e08215c5fa128de8"],[45877926960,15147162766,"weather-2025-05","03f8b393dd9796978547afec00847706c25525dc4d8fc068a6a82a5fdf7d0d9b"],[45877926960,15146278428,"weather-2024-05","1955d231202b4c0a76e7afb0db350c087e0e8d79563dcf4428f0071a62bb7707"],[45891450354,15153440818,"weather-2025-08","8be1e2a2d0329b94240548ef076639de560a623f56acabab6c1fbaa182a8aa61"],[45891450354,15151578941,"weather-2024-08","a099bafe8783b05c360529073c164099b1c5f2cbc88bf6321ed992a124d30084"],[45895515819,15154233277,"weather-2024-11","57776c1e9eb65941e0b20372709d8808a55e31a381230a5b1fde0c103cbfbed9"],[45895515819,15153853811,"weather-2025-11","150d6ed1931b379956c8c55607ca47760253299263a541794d3ae008a193c6b5"],[45900246129,15156328055,"wind-parameter-coverage","b8e641dcf1b2cac52afa9707da4a76feb4e972d165651e295eab914e2a76737f"],[48108272093,16190565587,"arco-metadata","d777041be3f743cdc0fe81caefdd93481ceed68164fd885b5cad5199044696c0"],[null,15167217412,"representative-wind-curves","ad082dfc4ef02ffe471c8ec6f93f7b27d551fb46f5e154e72c5e80a7a4622c20"],[null,15135419975,"resource-weights","03296240661bac2fe6d479a1285a221bcc6c6383b6df0e4c043d6c861f56f356"],[null,15164552467,"solar-parameter-coverage","e567233ebae826892802ad8c738f7bd5f4cc29927ca7dd7b6e6e457b1c0d6e1b"]]')
+          root=Path('/tmp/a1-weather')
+          manifest=[]
+          counts=0
+          for run,aid,name,digest in rows:
+              meta=json.loads(subprocess.check_output(['gh','api',f'repos/{os.environ["GITHUB_REPOSITORY"]}/actions/artifacts/{aid}']))
+              actual_run=meta['workflow_run']['id']
+              assert run is None or run==actual_run
+              p=root/(name+'.zip')
+              with p.open('wb') as f:
+                  subprocess.run(['gh','api',f'repos/{os.environ["GITHUB_REPOSITORY"]}/actions/artifacts/{aid}/zip'],stdout=f,check=True)
+              assert hashlib.sha256(p.read_bytes()).hexdigest()==digest,name
+              with zipfile.ZipFile(p) as z:
+                  assert z.testzip() is None
+                  members=z.namelist()
+                  entry=dict(run_id=actual_run,artifact_id=aid,file=p.name,sha256=digest,bytes=p.stat().st_size,members=members)
+                  if name.startswith('weather-'):
+                      raw,=[m for m in members if Path(m).name=='raw_weather.csv']
+                      with z.open(raw) as f:
+                          entry['raw_weather_sha256']=hashlib.file_digest(f,'sha256').hexdigest()
+                      with z.open(raw) as f:
+                          reader=csv.reader(io.TextIOWrapper(f,encoding='utf-8'))
+                          next(reader)
+                          n=sum(1 for _ in reader)
+                      entry['raw_weather_rows']=n
+                      counts+=n
+                  manifest.append(entry)
+          assert counts==3556560,counts
+          (root/'manifest.json').write_text(json.dumps({'scope':'Eight selected monthly extracts and resource parameter evidence, not full ERA5 or PUDL archives','source_commit':os.environ['GITHUB_SHA'],'raw_weather_rows':counts,'artifacts':manifest,'new_lp':0},indent=2))
+          PY
+      - name: Preserve input archives
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch=archive/paper-a1-frozen-results
+          git fetch origin "$branch"
+          git switch -c "$branch" FETCH_HEAD
+          mkdir -p research-results/d20-weather
+          cp /tmp/a1-weather/* research-results/d20-weather/
+          git add research-results/d20-weather
+          if ! git diff --cached --quiet; then
+            git commit -m "Preserve selected weather and resource evidence"
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          git rev-parse HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d20-weather-archive
+          path: /tmp/a1-weather/
+          if-no-files-found: error
