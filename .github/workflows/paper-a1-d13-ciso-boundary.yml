@@ -1,0 +1,80 @@
+name: Paper A1 D13 CISO boundary
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/pudl-coverage-diagnostics-20261116
+    paths:
+      - '.github/workflows/paper-a1-d13-ciso-boundary.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas==2.2.3 numpy==2.1.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47549689725
+          name: d13-fuel-intake
+          path: inputs/fuel
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46214884211
+          pattern: d5-*
+          path: inputs/weather
+      - run: |
+          python - <<'PY'
+          import pandas as pd
+          import numpy as np
+          from pathlib import Path
+          def read(name):
+              fs=list(Path('inputs').rglob(name))
+              assert len(fs)==1
+              return pd.read_csv(fs[0])
+          f=read('fuel_source.csv').query("respondent=='CISO'").copy()
+          f['time']=pd.to_datetime(f.period,utc=True)
+          f['value']=pd.to_numeric(f.value,errors='coerce').replace([np.inf,-np.inf],np.nan)
+          w=f.pivot(index='time',columns='fueltype',values='value')
+          c=read('fuel_closure_hourly.csv').query("ba=='CISO'").copy()
+          c['time']=pd.to_datetime(c.time,utc=True)
+          c=c.set_index('time')
+          core=['COL','NG','NUC','SUN','WAT','WND','OIL']
+          h=c[['NG','raw_value','TI','closure_eligible']].join(w[core+['OTH','GEO']].add_prefix('fuel_'))
+          h['core_sum']=h[['fuel_'+k for k in core]].sum(axis=1,min_count=len(core))
+          h['target']=h.raw_value+h.TI
+          h['omitted_vs_ng']=h.NG-h.core_sum
+          h['omitted_vs_target']=h.target-h.core_sum
+          h['oth_geo_sum']=h[['fuel_OTH','fuel_GEO']].sum(axis=1,min_count=2)
+          h['admitted']=False
+          fs=list(Path('inputs/weather').rglob('paired.csv'))
+          assert len(fs)==8
+          p=pd.concat([pd.read_csv(x) for x in fs]).query("ba=='CISO'").copy()
+          p['time']=pd.to_datetime(p.time,utc=True)
+          p=p[np.isfinite(p.modeled_mw)&np.isfinite(p.covered_capacity_mw)&p.covered_capacity_mw.gt(0)&p.modeled_mw.ge(-1e-6)&p.modeled_mw.le(p.covered_capacity_mw+.001)]
+          common=p.pivot(index='time',columns='tech',values='modeled_mw').dropna().index
+          rows=[]
+          for y in [2024,2025]:
+              for m in [2,5,8,11]:
+                  idx=pd.date_range(f'{y}-{m:02d}-01',periods=168,freq='h',tz='UTC')
+                  g=h.reindex(idx)
+                  ok=g.closure_eligible.eq(True)&g.core_sum.notna()&g.target.notna()&g.NG.notna()&g.index.isin(common)
+                  v=g.loc[ok,'omitted_vs_target']
+                  rows.append(dict(year=y,month=m,joint_hours=int(ok.sum()),complete_window=bool(ok.all()),omitted_signed_mwh=v.sum(min_count=1),omitted_abs_mwh=v.abs().sum(min_count=1),negative_residual_hours=int(v.lt(0).sum()),max_abs_mw=v.abs().max(),admitted=False))
+          s=pd.DataFrame(rows)
+          Path('results').mkdir(exist_ok=True)
+          h.to_csv('results/ciso_signed_boundary.csv')
+          s.to_csv('results/ciso_window_support.csv',index=False)
+          print(s.to_string(index=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d13-ciso-boundary
+          path: results/
+          if-no-files-found: error

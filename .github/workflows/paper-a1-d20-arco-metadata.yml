@@ -1,0 +1,55 @@
+name: Paper A1 D20 ARCO metadata
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/paper-a1-d20-arco-metadata.yml'
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install xarray zarr gcsfs pandas numpy pvlib==0.11.2
+      - name: Inspect exact store and sample daylight alignment
+        run: |
+          mkdir -p audit
+          python - <<'PY'
+          import xarray as xr, pandas as pd, numpy as np, pvlib, json
+          from pathlib import Path
+          store = 'gs://gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3'
+          ds = xr.open_zarr(store, storage_options={'token':'anon'}, consolidated=False)
+          v = ds['surface_solar_radiation_downwards']
+          meta = {'store':store,'variable_attrs':dict(v.attrs),'time_attrs':dict(ds.time.attrs),'time_encoding':dict(ds.time.encoding),'dimensions':dict(v.sizes),'versions':{'xarray':xr.__version__,'pvlib':pvlib.__version__}}
+          Path('audit/metadata.json').write_text(json.dumps(meta,default=str,indent=2))
+          print(json.dumps(meta,default=str))
+          rows=[]
+          for ba,lat,lon in [('CISO',35.0,-119.0),('ERCO',31.0,-99.0)]:
+              for year in [2024,2025]:
+                  for month in [2,8]:
+                      start=pd.Timestamp(year,month,1)
+                      end=start+pd.Timedelta(hours=71)
+                      longitude=lon%360 if float(ds.longitude.max())>180 else lon
+                      a=v.sel(latitude=lat,longitude=longitude,method='nearest').sel(time=slice(start,end)).load()
+                      t=pd.DatetimeIndex(a.time.values).tz_localize('UTC')
+                      assert len(t)==72 and t.is_unique and (np.diff(t.asi8)==3600*10**9).all()
+                      raw=np.asarray(a.values).reshape(-1)
+                      assert np.isfinite(raw).all()
+                      for shift in [-60,-30,0,30,60]:
+                          sol=pvlib.solarposition.get_solarposition(t+pd.Timedelta(minutes=shift),lat,lon)
+                          for ts,r,e in zip(t,raw,sol.elevation):
+                              rows.append(dict(ba=ba,year=year,month=month,time=str(ts),shift_min=shift,ssrd=float(r),elevation=float(e)))
+          f=pd.DataFrame(rows)
+          f.to_csv('audit/daylight.csv',index=False)
+          out=[]
+          for shift,g in f.groupby('shift_min'):
+              out.append(dict(shift_min=int(shift),positive_below_minus_6deg=int(((g.ssrd>3600)&(g.elevation<-6)).sum()),correlation=float(np.corrcoef(g.ssrd.clip(lower=0),np.sin(np.deg2rad(g.elevation)).clip(lower=0))[0,1])))
+          Path('audit/diagnostic.json').write_text(json.dumps({'scores':out,'interpretation':'Daylight plausibility only; not proof of exact timestamp semantics or comparison with original ERA5.','admitted':False},indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d20-arco-metadata
+          path: audit/

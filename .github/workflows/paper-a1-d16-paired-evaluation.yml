@@ -1,0 +1,86 @@
+name: Paper A1 D16 paired evaluation
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/pudl-coverage-diagnostics-20261116
+    paths:
+      - '.github/workflows/paper-a1-d16-paired-evaluation.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas==2.2.3 numpy==2.1.3 matplotlib==3.10.0
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47592483665
+          name: d13-common-dispatch
+          path: inputs/base
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47674884382
+          name: d16-observed-dispatch
+          path: inputs/obs
+      - run: |
+          python - <<'PY'
+          import pandas as pd
+          import numpy as np
+          from pathlib import Path
+          import matplotlib
+          matplotlib.use('Agg')
+          import matplotlib.pyplot as plt
+          K=['ba','year','month','availability','order']
+          F=['COL','NG','NUC','SUN','WND']
+          M=['climatology','hybrid','scaled','observed']
+          def read(root,name,n):
+              f=list(Path('inputs/'+root).rglob(name));assert len(f)==1
+              d=pd.read_csv(f[0]);assert len(d)==n
+              if 'admitted' in d: assert d.admitted.eq(False).all()
+              return d
+          r=pd.concat([read('base','metrics.csv',1080),read('obs','metrics.csv',360)],ignore_index=True)
+          h=pd.concat([read('base','hourly.csv',36288),read('obs','hourly.csv',12096)],ignore_index=True)
+          assert not r.duplicated(K+['model','fuel']).any()
+          assert not h.duplicated(K+['model','time']).any()
+          assert h.groupby(K+['time']).model.nunique().eq(4).all()
+          for col in ['target_mw']+['observed_'+f for f in F]:
+              assert h.groupby(K+['time'])[col].agg(lambda x:x.max()-x.min()).le(.001).all()
+          assert (h[F].sum(axis=1)+h.boundary_supply-h.boundary_sink-h.target_mw).abs().max()<=.001
+          assert np.isfinite(r.nrmse).all()
+          p=r.pivot(index=K+['fuel'],columns='model',values='nrmse').reset_index()
+          assert len(p)==360 and p[M].notna().all().all()
+          for m in M[1:]:p[m+'_delta']=p[m]-p.climatology
+          p['group']=np.where(p.fuel.isin(['SUN','WND']),'renewable','thermal')
+          g=p.groupby(K+['group'])[M].mean().reset_index()
+          annual=g.groupby(['ba','year','group'])[M].mean().reset_index()
+          total=p.groupby(['ba','year'])[M].mean().reset_index()
+          b=h.groupby(K+['model'])[['boundary_supply','boundary_sink']].sum().reset_index()
+          assert len(b)==288
+          bsum=b.groupby(['ba','year','model'])[['boundary_supply','boundary_sink']].mean().reset_index()
+          a=read('obs','profile_audit.csv',24)
+          out=Path('results');out.mkdir(exist_ok=True)
+          for name,d in [('paired_fuel',p),('group_window',g),('group_summary',annual),('total_summary',total),('boundary_window',b),('boundary_summary',bsum),('profile_audit',a)]:
+              d.assign(admitted=False).to_csv(out/(name+'.csv'),index=False)
+          print('TOTAL',total.to_string(index=False))
+          print('GROUP',annual.to_string(index=False))
+          print('BOUNDARY',bsum.to_string(index=False))
+          fig,axs=plt.subplots(1,2,figsize=(7.2,3.5),sharey=True)
+          for ax,group in zip(axs,['renewable','thermal']):
+              z=annual[annual.group.eq(group)].set_index(['ba','year']).loc[[('CISO',2024),('CISO',2025),('ERCO',2024),('ERCO',2025)]]
+              for i,m in enumerate(M):ax.bar(np.arange(4)+(i-1.5)*.19,z[m],width=.19,label=m)
+              ax.set_xticks(range(4),['CISO 24','CISO 25','ERCO 24','ERCO 25'],rotation=30);ax.set_title(group)
+          axs[0].set_ylabel('Mean capacity-normalized RMSE');axs[1].legend(frameon=False,fontsize=8)
+          for ext in ['pdf','svg','png']:fig.savefig(out/('fig8_observed_diagnostic.'+ext),dpi=300,bbox_inches='tight')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d16-paired-evaluation
+          path: results/
+          if-no-files-found: error

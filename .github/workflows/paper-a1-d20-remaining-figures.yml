@@ -1,0 +1,115 @@
+name: Paper A1 D20 remaining figures
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/paper-a1-d20-remaining-figures.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  figures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas==2.2.3 numpy==2.1.3 matplotlib==3.10.0 pillow
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47692222738
+          name: d17-eight-figure-archive
+          path: frozen
+      - run: |
+          python - <<'PY'
+          import matplotlib
+          matplotlib.use('Agg')
+          import matplotlib.pyplot as plt
+          from matplotlib.patches import FancyBboxPatch
+          import pandas as pd,numpy as np
+          from pathlib import Path
+          import hashlib,json,shutil
+          from PIL import Image
+          root=Path('frozen');out=Path('remaining');out.mkdir()
+          plt.rcParams.update({'font.size':9,'axes.spines.top':False,'axes.spines.right':False,'pdf.fonttype':42,'svg.fonttype':'none'})
+          sources={}
+          def read(name,n):
+              p,=root.rglob(name)
+              d=pd.read_csv(p);assert len(d)==n
+              sources[name]=hashlib.sha256(p.read_bytes()).hexdigest()
+              shutil.copyfile(p,out/name)
+              return d
+          def save(fig,name):
+              for ext in ['pdf','svg','png']:fig.savefig(out/(name+'.'+ext),dpi=300,bbox_inches='tight')
+              plt.close(fig)
+          def legend(fig,ax,ncol):
+              h,l=ax.get_legend_handles_labels()
+              fig.legend(h,l,loc='upper center',bbox_to_anchor=(.5,1.02),ncol=ncol,frameon=False,fontsize=8)
+              fig.subplots_adjust(top=.80,bottom=.23,wspace=.30)
+          fig,ax=plt.subplots(figsize=(8,5))
+          ax.set(xlim=(0,10),ylim=(0,10));ax.axis('off')
+          def box(x,y,w,h,title,body):
+              ax.add_patch(FancyBboxPatch((x,y),w,h,boxstyle='round,pad=.12',facecolor='#F1F5F8',edgecolor='#26759A',linewidth=1))
+              ax.text(x+w/2,y+h*.70,title,ha='center',va='center',fontsize=10,weight='bold')
+              ax.text(x+w/2,y+h*.31,body,ha='center',va='center',fontsize=8)
+          def arrow(x,y,x2,y2):
+              ax.annotate('',xy=(x2,y2),xytext=(x,y),arrowprops=dict(arrowstyle='->',color='#555555',lw=1.2))
+          box(.3,8,4.2,1.5,'Inventory and observations','EIA / PUDL\nCapacity and hourly generation')
+          box(5.5,8,4.2,1.5,'Weather representation','Historical climatology\nPhysics-informed wind and solar')
+          box(.3,5.7,4.2,1.5,'Data quality gate','Coverage and stock consistency\nSigned boundary diagnostics')
+          box(5.5,5.7,4.2,1.5,'Profile construction','Covered fleet + uncovered climatology\nFrozen historical scaling')
+          arrow(2.4,8,2.4,7.35);arrow(7.6,8,7.6,7.35)
+          box(2.3,3.3,5.4,1.5,'Conditional PyPSA dispatch','Observed generation target and capacity\nWeather, storage and cost scenarios')
+          arrow(2.4,5.7,4,4.95);arrow(7.6,5.7,6,4.95)
+          box(.3,.7,4.2,1.5,'Within-region evaluation','Fuel-level errors, energy balance\nStorage and cost interactions')
+          box(5.5,.7,4.2,1.5,'Regional transfer evaluation','Matched windows, bias correction\nCommon five-fuel sensitivity')
+          arrow(4,3.3,2.4,2.35);arrow(6,3.3,7.6,2.35)
+          ax.text(5,.1,'Retrospective conditional reconstruction, not an independent forecast.',ha='center',fontsize=8)
+          save(fig,'fig1_framework')
+          a=read('fig3_erco_weather.csv',48)
+          fuel='fuel' if 'fuel' in a else 'fueltype'
+          fig,axs=plt.subplots(1,2,figsize=(8,4),sharey=True)
+          for ax,y in zip(axs,[2024,2025]):
+              p=a[a.year.eq(y)].pivot(index=fuel,columns='scenario',values='nrmse')
+              for i,(m,c,l) in enumerate(zip(['control','wind','solar','combined'],['#969696','#26759A','#D6A14B','#B65A36'],['Climatology','Wind','Solar','Combined'])):
+                  ax.bar(np.arange(len(p))+(i-1.5)*.19,p[m],width=.19,label=l,color=c)
+              ax.set_xticks(range(len(p)),p.index);ax.set_title(str(y))
+          axs[0].set_ylabel('Mean capacity-normalized RMSE')
+          legend(fig,axs[0],4)
+          fig.text(.5,.04,'ERCO; three matched windows per year.',ha='center',fontsize=8)
+          save(fig,'fig3_erco_weather')
+          a=read('fig5_regional_reversal.csv',12)
+          fig,ax=plt.subplots(figsize=(8,3.8))
+          for i,(ba,c) in enumerate([('ERCO','#26759A'),('CISO','#B65A36')]):
+              g=a[a.ba.eq(ba)].sort_values(['year','month'])
+              ax.bar(np.arange(6)+(i-.5)*.34,g.combined_delta,width=.34,color=c,label=ba)
+          ax.axhline(0,color='black',lw=.7)
+          ax.set_xticks(range(6),['Feb 24','May 24','Aug 24','Feb 25','May 25','Aug 25'])
+          ax.set_ylabel('Change in mean normalized RMSE')
+          legend(fig,ax,2)
+          fig.text(.5,.04,'Combined physical minus climatology; region-specific six-fuel sets.',ha='center',fontsize=8)
+          save(fig,'fig5_regional_reversal')
+          a=read('fig6_profile_transfer.csv',12)
+          fig,axs=plt.subplots(1,2,figsize=(8,4))
+          keys=[('CISO','wind'),('CISO','solar'),('ERCO','wind'),('ERCO','solar')]
+          for i,(m,l,c) in enumerate([('climatology','Climatology','#969696'),('hybrid','Physical','#B65A36'),('scaled','Scaled','#26759A')]):
+              g=a[a.model.eq(m)].set_index(['ba','tech']).loc[keys]
+              for ax,col in zip(axs,['nrmse','bias_mw']):
+                  ax.bar(np.arange(4)+(i-1)*.25,g[col],width=.25,color=c,label=l)
+          for ax,l in zip(axs,['Mean capacity-normalized RMSE','Mean signed bias (MW)']):
+              ax.set_xticks(range(4),['CISO\nwind','CISO\nsolar','ERCO\nwind','ERCO\nsolar'])
+              ax.set_ylabel(l);ax.axhline(0,color='black',lw=.6)
+          legend(fig,axs[0],3)
+          fig.text(.5,.04,'2025 transfer using frozen 2024 scaling.',ha='center',fontsize=8)
+          save(fig,'fig6_profile_transfer')
+          for name,digest in sources.items():assert hashlib.sha256((out/name).read_bytes()).hexdigest()==digest
+          for ext in ['png','pdf','svg']:assert len(list(out.glob('*.'+ext)))==4
+          for p in out.glob('*.png'):
+              with Image.open(p) as im:im.verify()
+          (out/'provenance.json').write_text(json.dumps({'source_run':47692222738,'source_csv_sha256':sources,'new_lp':0,'visual_review':'pending'},indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d20-remaining-figures
+          path: remaining/
+          if-no-files-found: error

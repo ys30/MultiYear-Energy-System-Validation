@@ -1,0 +1,14 @@
+# D17c.4 data and software citation register
+Append to R01–R20; 25 total records including one pending source record. Do not count datasets or documentation as academic papers.
+
+- R21 Hersbach H et al. (2020). The ERA5 global reanalysis. QJRMS 146, 1999–2049. DOI 10.1002/qj.3803. Publisher metadata verified. Exact weather product, extraction endpoint, variables and version used in D5 still require workflow provenance check.
+- R22 Selvans Z, Gosnell C, Sharpe A, Schira Z, Xia D, Belfer E, Mazaitis K (2026). The Public Utility Data Liberation (PUDL) Project (v2026.11.0). Catalyst Cooperative. Dataset DOI 10.5281/zenodo.24119965. Version DOI verified at https://docs.catalyst.coop/pudl/en/latest/citations_media/how_to_cite_pudl.html and release date 2026-11-10 at https://docs.catalyst.coop/pudl/en/v2026.11.0/release_notes.html. Match actual table and hashes to national stock run 46208957269 before final freeze.
+- R23 US EIA. Form EIA-930, Hourly Electric Grid Monitor. https://www.eia.gov/electricity/930-content/about.html . Official definitions inspected. Battery storage added as energy source beginning 2025-01-01. This is a reporting change, not proof of the cause of signed residuals. Archive API route, query parameters, retrieval timestamp and raw data hashes from D13b.
+- R24 US EIA. Form EIA-860 annual generator inventory. https://www.eia.gov/electricity/data/eia860/ . Candidate source locator, not independently opened this pass; verify annual files and release dates.
+- R25 Tehranchi K, Barnes T, Frysztacki M, Azevedo IML (2026). Costs and benefits of transmission investments in the United States under different policy scenarios. DOI 10.1088/1748-9326/aea586. Recommended citation verified at https://pypsa-usa.readthedocs.io/en/stable/index.html ; publisher metadata pending. Background framework, not claim that the common five-fuel subsystem uses full PyPSA-USA network.
+
+## Methods insertion
+Generator stock harmonization uses a versioned PUDL inventory (v2026.11.0; Selvans et al., 2026), with EIA-860 as the underlying generator inventory source. Hourly balancing-authority observations originate from EIA-930. EIA introduced a separate battery storage reporting category in January 2025; cross-year category changes therefore require explicit treatment of missing and signed observations. The change does not establish the cause of individual closure discrepancies. Conditional dispatch uses PyPSA (Brown et al., 2018), not a full-network PyPSA-USA hindcast. Cite the exact meteorological product after verifying D5 extraction provenance; ERA5 methodological reference alone does not identify the downloaded product.
+
+## Remaining reproducibility gates
+Verify actual PUDL table and source hashes, EIA-860 file versions, EIA API retrieval timestamps, weather product and conversion libraries, exact solver version, and durable archive. No new experiments or admission changes.

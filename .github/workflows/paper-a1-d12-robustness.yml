@@ -1,0 +1,54 @@
+name: Paper A1 D12 robustness
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/pudl-coverage-diagnostics-20261116
+    paths:
+      - '.github/workflows/paper-a1-d12-robustness.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  robustness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas==2.2.3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47489704562
+          name: d12-frozen-evaluation
+          path: inputs/d12
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47464552602
+          name: d11-storage-diagnostics
+          path: inputs/d11
+      - run: |
+          python - <<'PY'
+          import pandas as pd
+          from pathlib import Path
+          p=pd.read_csv('inputs/d12/leave_one_window_out.csv')
+          assert len(p)==128
+          s=p.groupby(['cost','duration'])[['mean_discharge_difference','mean_nrmse_difference']].agg(['min','max'])
+          print(s.to_string())
+          q=pd.read_csv('inputs/d12/paired_cost.csv')
+          assert len(q)==512
+          g=q[(q.scenario=='combined') & (q.duration>0)].groupby(['cost','duration'])
+          print(g[['weather_discharge_difference','weather_nrmse_difference','avoided_curtailment_mwh']].agg(['min','max']).to_string())
+          print('D11 LOO')
+          print(pd.read_csv('inputs/d11/leave_one_window_out.csv').to_string(index=False))
+          print('D11 exploratory correlations')
+          print(pd.read_csv('inputs/d11/exploratory_correlations.csv').to_string(index=False))
+          Path('results').mkdir(exist_ok=True)
+          s.to_csv('results/d12_loo_ranges.csv')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d12-robustness-summary
+          path: results/
